@@ -80,6 +80,7 @@ function ClaimPortalInner() {
           handle: user.handle,
           platform: user.platform,
           walletAddress: user.walletAddress,
+          privyUserId: user.isPrivy ? user.id : undefined,
         }),
       });
       const data = await res.json();

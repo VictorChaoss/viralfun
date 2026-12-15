@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { claimCreatorFees, getCreatorFeeSummary } from "@/lib/store";
+import { verifyPrivySocialHandle } from "@/lib/privy-server";
 import type { Platform } from "@/lib/types";
 
 export async function GET(req: Request) {
@@ -22,6 +23,7 @@ export async function POST(req: Request) {
       handle?: string;
       platform?: Platform;
       walletAddress?: string;
+      privyUserId?: string;
     };
     if (!body.handle || !body.walletAddress) {
       return NextResponse.json(
@@ -29,6 +31,24 @@ export async function POST(req: Request) {
         { status: 400 }
       );
     }
+
+    // If the user signed in via Privy, verify social handle ownership server-side
+    if (body.privyUserId && body.privyUserId.startsWith("did:privy:")) {
+      const check = await verifyPrivySocialHandle({
+        privyUserId: body.privyUserId,
+        platform: body.platform || "x",
+        expectedHandle: body.handle,
+      });
+      if (!check.verified) {
+        return NextResponse.json(
+          {
+            error: `Privy verification failed: your account does not own @${body.handle} on ${body.platform || "x"}.`,
+          },
+          { status: 403 }
+        );
+      }
+    }
+
     const result = claimCreatorFees({
       handle: body.handle,
       platform: body.platform || "x",

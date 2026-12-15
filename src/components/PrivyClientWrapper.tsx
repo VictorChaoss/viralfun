@@ -60,8 +60,19 @@ function PrivyBridgeInner({
       displayName = `@${privyUser.instagram.username}`;
     }
 
+    const solLinked = privyUser.linkedAccounts?.find(
+      (acc) =>
+        acc.type === "wallet" &&
+        "chainType" in acc &&
+        acc.chainType === "solana" &&
+        "address" in acc &&
+        typeof acc.address === "string"
+    ) as { address?: string } | undefined;
+
     const walletAddress =
-      privyUser.wallet?.address || deterministicSolWallet(handle);
+      solLinked?.address ||
+      privyUser.wallet?.address ||
+      deterministicSolWallet(handle);
 
     setSessionUser({
       id: privyUser.id,
