@@ -290,7 +290,10 @@ export async function buildDevnetSwapTransaction(params: {
     transactionBase64: tx
       .serialize({ requireAllSignatures: false })
       .toString("base64"),
-    estimatedOut: quote.outputAmount.toString(),
+    estimatedOut:
+      ("outputAmount" in quote && quote.outputAmount
+        ? quote.outputAmount.toString()
+        : quote.minimumAmountOut.toString()),
     minimumAmountOut: quote.minimumAmountOut.toString(),
     blockhash,
     lastValidBlockHeight,
