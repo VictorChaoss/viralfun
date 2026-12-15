@@ -248,7 +248,9 @@ export async function buildDevnetSwapTransaction(params: {
   if (!virtualPool) {
     throw new Error("On-chain Meteora DBC pool not found on Devnet.");
   }
-  const poolConfig = await client.state.getPoolConfig(virtualPool.config);
+  const poolConfig = await client.state.getPoolConfig(
+    virtualPool.poolState.config
+  );
   if (!poolConfig) {
     throw new Error("Pool config account not found on Devnet.");
   }
