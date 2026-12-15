@@ -1,14 +1,9 @@
 "use client";
 
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
-import dynamic from "next/dynamic";
 import { X as CloseIcon, CheckCircle2, Sparkles, Wallet } from "lucide-react";
 import { PlatformIcon, ViralLogo } from "./Brand";
 import type { AuthSessionUser, Platform } from "@/lib/types";
-
-const LazyPrivyWrapper = dynamic(() => import("./PrivyClientWrapper"), {
-  ssr: false,
-});
 
 interface ViralAuthContextValue {
   user: AuthSessionUser | null;
@@ -275,6 +270,15 @@ function LocalAuthBridge({ children }: { children: React.ReactNode }) {
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const privyAppId = process.env.NEXT_PUBLIC_PRIVY_APP_ID;
+  const [PrivyComp, setPrivyComp] = useState<React.ComponentType<{
+    appId: string;
+    onState: (state: {
+      user: AuthSessionUser | null;
+      login: () => void;
+      logout: () => void;
+    }) => void;
+    children: React.ReactNode;
+  }> | null>(null);
   const [privyState, setPrivyState] = useState<{
     user: AuthSessionUser | null;
     login: () => void;
@@ -284,6 +288,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     login: () => {},
     logout: () => {},
   });
+
+  useEffect(() => {
+    if (!privyAppId || !privyAppId.trim()) return;
+    import("./PrivyClientWrapper")
+      .then((mod) => setPrivyComp(() => mod.default))
+      .catch(() => {});
+  }, [privyAppId]);
 
   const handlePrivyState = useCallback(
     (next: {
@@ -296,9 +307,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     []
   );
 
-  if (privyAppId && privyAppId.trim().length > 0) {
+  if (privyAppId && privyAppId.trim().length > 0 && PrivyComp) {
     return (
-      <LazyPrivyWrapper appId={privyAppId} onState={handlePrivyState}>
+      <PrivyComp appId={privyAppId} onState={handlePrivyState}>
         <ViralAuthContext.Provider
           value={{
             user: privyState.user,
@@ -310,7 +321,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         >
           {children}
         </ViralAuthContext.Provider>
-      </LazyPrivyWrapper>
+      </PrivyComp>
     );
   }
 
