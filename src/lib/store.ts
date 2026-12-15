@@ -12,6 +12,11 @@ import {
 } from "./bonding-curve";
 import { hashToUrlLock } from "./canonicalize";
 import { solanaAdapter } from "./solana/adapter";
+import {
+  syncClaimToSupabase,
+  syncTokenToSupabase,
+  syncTradeToSupabase,
+} from "./supabase-rest";
 import type {
   CreatorClaimRecord,
   Platform,
@@ -551,6 +556,7 @@ export function createCanonicalToken(input: {
 
   db.tokens.unshift(token);
   saveDb(db);
+  void syncTokenToSupabase(token);
   return { token, txSignature };
 }
 
@@ -629,6 +635,8 @@ export function executeTrade(input: {
   db.trades.unshift(trade);
   db.tokens[idx] = token;
   saveDb(db);
+  void syncTokenToSupabase(token);
+  void syncTradeToSupabase(trade);
 
   return { token, trade };
 }
@@ -716,6 +724,10 @@ export function claimCreatorFees(input: {
 
   db.claims.unshift(claim);
   saveDb(db);
+  void syncClaimToSupabase(claim);
+  for (const token of matching) {
+    void syncTokenToSupabase(token);
+  }
 
   return {
     claim,
