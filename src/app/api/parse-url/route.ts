@@ -115,7 +115,7 @@ export async function POST(req: Request) {
       }
     }
 
-    const existingToken = findTokenByUrlHash(info.urlHash);
+    const existingToken = await findTokenByUrlHash(info.urlHash);
 
     return NextResponse.json({
       info,

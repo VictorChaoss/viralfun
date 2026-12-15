@@ -1,5 +1,3 @@
-import fs from "fs";
-import path from "path";
 import {
   GRADUATION_SOL,
   INITIAL_VIRTUAL_SOL,
@@ -10,13 +8,7 @@ import {
   quoteBuy,
   quoteSell,
 } from "./bonding-curve";
-import { hashToUrlLock } from "./canonicalize";
 import { solanaAdapter } from "./solana/adapter";
-import {
-  syncClaimToSupabase,
-  syncTokenToSupabase,
-  syncTradeToSupabase,
-} from "./supabase-rest";
 import type {
   CreatorClaimRecord,
   Platform,
@@ -25,322 +17,209 @@ import type {
   ViralToken,
 } from "./types";
 
-interface DbSchema {
-  tokens: ViralToken[];
-  trades: TradeRecord[];
-  claims: CreatorClaimRecord[];
+function getSupabaseConfig() {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
+  const readKey =
+    process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() ||
+    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY?.trim();
+  const writeKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+  return { url, readKey, writeKey };
 }
 
-const DATA_DIR = path.join(process.cwd(), "data");
-const DB_PATH = path.join(DATA_DIR, "db.json");
-
-function buildPriceHistory(
-  startPrice: number,
-  endPrice: number,
-  points = 28
-): PricePoint[] {
-  const now = Date.now();
-  const history: PricePoint[] = [];
-  for (let i = 0; i < points; i++) {
-    const t = i / (points - 1);
-    const wave = Math.sin(i * 0.7) * 0.08 + Math.cos(i * 1.3) * 0.04;
-    const curved = Math.pow(t, 1.35);
-    const priceSol = Math.max(
-      startPrice * 0.85,
-      startPrice + (endPrice - startPrice) * curved * (1 + wave)
-    );
-    history.push({
-      time: now - (points - 1 - i) * 1000 * 60 * 18,
-      priceSol,
-      marketCapUsd: priceSol * 1_000_000_000 * SOL_PRICE_USD,
-      volumeSol: Number((1.2 + Math.abs(Math.sin(i)) * 9.5).toFixed(2)),
-    });
-  }
-  history[history.length - 1].priceSol = endPrice;
-  history[history.length - 1].marketCapUsd =
-    endPrice * 1_000_000_000 * SOL_PRICE_USD;
-  return history;
+function sbHeaders(key: string, prefer?: string): Record<string, string> {
+  const h: Record<string, string> = {
+    apikey: key,
+    Authorization: `Bearer ${key}`,
+    "Content-Type": "application/json",
+  };
+  if (prefer) h.Prefer = prefer;
+  return h;
 }
 
-function createSeedToken(params: {
+interface DbTokenRow {
   id: string;
   name: string;
   ticker: string;
   platform: Platform;
-  canonicalUrl: string;
-  creatorHandle: string;
-  creatorDisplay: string;
-  creatorVerified: boolean;
+  canonical_url: string;
+  url_hash: string;
+  mint_address: string;
+  pool_address: string | null;
+  on_chain: boolean;
+  cluster: "devnet" | "mainnet-beta" | "simulated";
+  launch_tx_signature: string | null;
+  creator_handle: string;
+  creator_display: string;
+  creator_verified: boolean;
   title: string;
   description: string;
-  metricsLabel: string;
+  metrics_label: string;
   stats: ViralToken["stats"];
-  realSolReserves: number;
-  volume24hSol: number;
-  change24hPct: number;
+  virtual_sol_reserves: number;
+  virtual_token_reserves: number;
+  real_sol_reserves: number;
+  graduation_sol: number;
+  graduated: boolean;
+  price_sol: number;
+  market_cap_usd: number;
+  volume_24h_sol: number;
+  change_24h_pct: number;
   holders: number;
-  totalCreatorFeesSol: number;
-  claimedCreatorFeesSol: number;
-  hoursAgo: number;
-}): ViralToken {
-  const urlHash = hashToUrlLock(params.canonicalUrl);
-  const mintAddress = solanaAdapter.deriveCanonicalMint(urlHash);
-  const k = INITIAL_VIRTUAL_SOL * INITIAL_VIRTUAL_TOKENS;
-  const virtualSolReserves = INITIAL_VIRTUAL_SOL + params.realSolReserves;
-  const virtualTokenReserves = k / virtualSolReserves;
-  const priceSol = getSpotPriceSol({ virtualSolReserves, virtualTokenReserves });
-  const startPrice = getSpotPriceSol({
-    virtualSolReserves: INITIAL_VIRTUAL_SOL,
-    virtualTokenReserves: INITIAL_VIRTUAL_TOKENS,
-  });
+  total_creator_fees_sol: number;
+  claimed_creator_fees_sol: number;
+  unclaimed_creator_fees_sol: number;
+  launched_by: string;
+  launched_at: number;
+  price_history: PricePoint[];
+}
 
+interface DbTradeRow {
+  id: string;
+  token_id: string;
+  side: "buy" | "sell";
+  trader: string;
+  sol_amount: number;
+  token_amount: number;
+  price_sol: number;
+  creator_fee_sol: number;
+  tx_signature: string;
+  timestamp: number;
+}
+
+interface DbClaimRow {
+  id: string;
+  platform: Platform;
+  creator_handle: string;
+  wallet_address: string;
+  amount_sol: number;
+  amount_usd: number;
+  token_ids: string[];
+  tx_signature: string;
+  claimed_at: number;
+}
+
+function mapTokenRow(row: DbTokenRow): ViralToken {
   return {
-    id: params.id,
-    name: params.name,
-    ticker: params.ticker,
-    platform: params.platform,
-    canonicalUrl: params.canonicalUrl,
-    urlHash,
-    mintAddress,
-    creatorHandle: params.creatorHandle,
-    creatorDisplay: params.creatorDisplay,
-    creatorVerified: params.creatorVerified,
-    title: params.title,
-    description: params.description,
-    metricsLabel: params.metricsLabel,
-    stats: params.stats,
-    virtualSolReserves,
-    virtualTokenReserves,
-    realSolReserves: params.realSolReserves,
-    graduationSol: GRADUATION_SOL,
-    graduated: params.realSolReserves >= GRADUATION_SOL,
-    priceSol,
-    marketCapUsd: getMarketCapUsd({ virtualSolReserves, virtualTokenReserves }),
-    volume24hSol: params.volume24hSol,
-    change24hPct: params.change24hPct,
-    holders: params.holders,
-    totalCreatorFeesSol: params.totalCreatorFeesSol,
-    claimedCreatorFeesSol: params.claimedCreatorFeesSol,
-    unclaimedCreatorFeesSol: Number(
-      Math.max(0, params.totalCreatorFeesSol - params.claimedCreatorFeesSol).toFixed(4)
-    ),
-    launchedBy: "7xKp...9vFn",
-    launchedAt: Date.now() - params.hoursAgo * 3600 * 1000,
-    priceHistory: buildPriceHistory(startPrice, priceSol),
+    id: row.id,
+    name: row.name,
+    ticker: row.ticker,
+    platform: row.platform,
+    canonicalUrl: row.canonical_url,
+    urlHash: row.url_hash,
+    mintAddress: row.mint_address,
+    poolAddress: row.pool_address ?? undefined,
+    onChain: Boolean(row.on_chain),
+    cluster: row.cluster || "devnet",
+    launchTxSignature: row.launch_tx_signature ?? undefined,
+    creatorHandle: row.creator_handle,
+    creatorDisplay: row.creator_display,
+    creatorVerified: Boolean(row.creator_verified),
+    title: row.title,
+    description: row.description || "",
+    metricsLabel: row.metrics_label || "",
+    stats: row.stats || { viralVelocity: 50 },
+    virtualSolReserves: Number(row.virtual_sol_reserves),
+    virtualTokenReserves: Number(row.virtual_token_reserves),
+    realSolReserves: Number(row.real_sol_reserves),
+    graduationSol: Number(row.graduation_sol),
+    graduated: Boolean(row.graduated),
+    priceSol: Number(row.price_sol),
+    marketCapUsd: Number(row.market_cap_usd),
+    volume24hSol: Number(row.volume_24h_sol),
+    change24hPct: Number(row.change_24h_pct),
+    holders: Number(row.holders),
+    totalCreatorFeesSol: Number(row.total_creator_fees_sol),
+    claimedCreatorFeesSol: Number(row.claimed_creator_fees_sol),
+    unclaimedCreatorFeesSol: Number(row.unclaimed_creator_fees_sol),
+    launchedBy: row.launched_by,
+    launchedAt: Number(row.launched_at),
+    priceHistory: Array.isArray(row.price_history) ? row.price_history : [],
   };
 }
 
-function buildSeedDb(): DbSchema {
-  const tokens: ViralToken[] = [
-    createSeedToken({
-      id: "internet-history-tweet",
-      name: "The Viral Tweet",
-      ticker: "HIST",
-      platform: "x",
-      canonicalUrl: "https://x.com/internethistory/status/1842910482910482",
-      creatorHandle: "internethistory",
-      creatorDisplay: "@internethistory",
-      creatorVerified: true,
-      title: "The tweet that broke the internet.",
-      description:
-        "The internet's biggest moments, tokenized 1-of-1 on Solana with automated creator fee streaming.",
-      metricsLabel: "X / TWITTER",
-      stats: { views: "48.2M views", likes: "2.4M likes", viralVelocity: 99 },
-      realSolReserves: 74.2,
-      volume24hSol: 12450,
-      change24hPct: 418.4,
-      holders: 4820,
-      totalCreatorFeesSol: 124.5,
-      claimedCreatorFeesSol: 82.0,
-      hoursAgo: 5,
-    }),
-    createSeedToken({
-      id: "trending-ai-agent",
-      name: "Trending AI Agent",
-      ticker: "AGENT",
-      platform: "github",
-      canonicalUrl: "https://github.com/dev-builder/trending-ai-agent",
-      creatorHandle: "dev-builder",
-      creatorDisplay: "dev-builder",
-      creatorVerified: true,
-      title: "dev-builder / trending-ai-agent",
-      description:
-        "Next-gen autonomous AI agent framework for Web3. Open source gets paid — fees stream straight to the builder.",
-      metricsLabel: "GITHUB REPO",
-      stats: { stars: "18.4k stars", forks: "2.1k forks", viralVelocity: 97 },
-      realSolReserves: 58.6,
-      volume24hSol: 3850,
-      change24hPct: 264.2,
-      holders: 2190,
-      totalCreatorFeesSol: 38.5,
-      claimedCreatorFeesSol: 10.1,
-      hoursAgo: 3,
-    }),
-    createSeedToken({
-      id: "autonomous-agent-framework",
-      name: "Agent Framework",
-      ticker: "AIFW",
-      platform: "github",
-      canonicalUrl: "https://github.com/autonomous-ai/agent-framework",
-      creatorHandle: "autonomous-ai",
-      creatorDisplay: "autonomous-ai",
-      creatorVerified: true,
-      title: "autonomous-ai / agent-framework",
-      description:
-        "Legendary open-source multi-agent runtime. Locked 1-of-1 canonical repo token on Solana.",
-      metricsLabel: "GITHUB REPO",
-      stats: { stars: "28.4k stars", forks: "3.2k forks", viralVelocity: 96 },
-      realSolReserves: 69.8,
-      volume24hSol: 9620,
-      change24hPct: 312.7,
-      holders: 3410,
-      totalCreatorFeesSol: 96.2,
-      claimedCreatorFeesSol: 50.0,
-      hoursAgo: 8,
-    }),
-    createSeedToken({
-      id: "viral-trend-of-the-year",
-      name: "Viral Trend 2026",
-      ticker: "TREND",
-      platform: "tiktok",
-      canonicalUrl: "https://tiktok.com/@culturewave/video/7419283746192837",
-      creatorHandle: "culturewave",
-      creatorDisplay: "@culturewave",
-      creatorVerified: false,
-      title: "The viral trend of the year.",
-      description:
-        "Global cultural breakthrough with 42M views. Unclaimed creator fees waiting for @culturewave.",
-      metricsLabel: "TIKTOK / VIDEO",
-      stats: { views: "42M views", likes: "3.8M likes", viralVelocity: 98 },
-      realSolReserves: 79.4,
-      volume24hSol: 14210,
-      change24hPct: 522.9,
-      holders: 6120,
-      totalCreatorFeesSol: 142.1,
-      claimedCreatorFeesSol: 0,
-      hoursAgo: 4,
-    }),
-    createSeedToken({
-      id: "viral-post-1024",
-      name: "Viral Post #1024",
-      ticker: "V1024",
-      platform: "x",
-      canonicalUrl: "https://x.com/creator/status/1840001024001024",
-      creatorHandle: "creator",
-      creatorDisplay: "@creator",
-      creatorVerified: false,
-      title: "Viral Post #1024 — Your post went viral!",
-      description:
-        "Automated creator fees on Solana. No middleman. Zero vamps. 64.2 SOL ready to claim by @creator.",
-      metricsLabel: "X / TWITTER",
-      stats: { views: "11.6M views", likes: "640K likes", viralVelocity: 95 },
-      realSolReserves: 51.2,
-      volume24hSol: 6420,
-      change24hPct: 189.5,
-      holders: 1940,
-      totalCreatorFeesSol: 64.2,
-      claimedCreatorFeesSol: 0,
-      hoursAgo: 2,
-    }),
-    createSeedToken({
-      id: "trending-creator-reel",
-      name: "First Mover Alpha",
-      ticker: "ALPHA",
-      platform: "instagram",
-      canonicalUrl: "https://instagram.com/p/C9xViralAlpha",
-      creatorHandle: "trendingcreator",
-      creatorDisplay: "@trendingcreator",
-      creatorVerified: false,
-      title: "10K -> 100K -> 1.2M Views in 3 Hours",
-      description:
-        "Spotted early before CT noticed. 28.4 SOL ($5,112.00) in unclaimed creator fees ready for one-click payout.",
-      metricsLabel: "INSTAGRAM REEL",
-      stats: { views: "1.2M views", likes: "184K likes", viralVelocity: 98 },
-      realSolReserves: 34.8,
-      volume24hSol: 2840,
-      change24hPct: 142.6,
-      holders: 1280,
-      totalCreatorFeesSol: 28.4,
-      claimedCreatorFeesSol: 0,
-      hoursAgo: 1,
-    }),
-  ];
-
-  const trades: TradeRecord[] = tokens.flatMap((token) => [
-    {
-      id: `seed-${token.id}-1`,
-      tokenId: token.id,
-      side: "buy",
-      trader: "9mVz...4kQp",
-      solAmount: 2.5,
-      tokenAmount: Math.round(2.5 / token.priceSol),
-      priceSol: token.priceSol,
-      creatorFeeSol: 0.025,
-      txSignature: solanaAdapter.generateTxSignature(`t1-${token.id}`),
-      timestamp: Date.now() - 1000 * 60 * 6,
-    },
-    {
-      id: `seed-${token.id}-2`,
-      tokenId: token.id,
-      side: "buy",
-      trader: "4xRn...8wLt",
-      solAmount: 1.2,
-      tokenAmount: Math.round(1.2 / token.priceSol),
-      priceSol: token.priceSol * 0.985,
-      creatorFeeSol: 0.012,
-      txSignature: solanaAdapter.generateTxSignature(`t2-${token.id}`),
-      timestamp: Date.now() - 1000 * 60 * 14,
-    },
-    {
-      id: `seed-${token.id}-3`,
-      tokenId: token.id,
-      side: "sell",
-      trader: "2pKj...7bNs",
-      solAmount: 0.65,
-      tokenAmount: Math.round(0.65 / token.priceSol),
-      priceSol: token.priceSol * 0.972,
-      creatorFeeSol: 0.0065,
-      txSignature: solanaAdapter.generateTxSignature(`t3-${token.id}`),
-      timestamp: Date.now() - 1000 * 60 * 27,
-    },
-  ]);
-
-  return { tokens, trades, claims: [] };
+function toDbTokenRow(token: ViralToken): DbTokenRow {
+  return {
+    id: token.id,
+    name: token.name,
+    ticker: token.ticker,
+    platform: token.platform,
+    canonical_url: token.canonicalUrl,
+    url_hash: token.urlHash,
+    mint_address: token.mintAddress,
+    pool_address: token.poolAddress ?? null,
+    on_chain: Boolean(token.onChain),
+    cluster: token.cluster ?? "devnet",
+    launch_tx_signature: token.launchTxSignature ?? null,
+    creator_handle: token.creatorHandle,
+    creator_display: token.creatorDisplay,
+    creator_verified: token.creatorVerified,
+    title: token.title,
+    description: token.description,
+    metrics_label: token.metricsLabel,
+    stats: token.stats,
+    virtual_sol_reserves: token.virtualSolReserves,
+    virtual_token_reserves: token.virtualTokenReserves,
+    real_sol_reserves: token.realSolReserves,
+    graduation_sol: token.graduationSol,
+    graduated: token.graduated,
+    price_sol: token.priceSol,
+    market_cap_usd: token.marketCapUsd,
+    volume_24h_sol: token.volume24hSol,
+    change_24h_pct: token.change24hPct,
+    holders: token.holders,
+    total_creator_fees_sol: token.totalCreatorFeesSol,
+    claimed_creator_fees_sol: token.claimedCreatorFeesSol,
+    unclaimed_creator_fees_sol: token.unclaimedCreatorFeesSol,
+    launched_by: token.launchedBy,
+    launched_at: token.launchedAt,
+    price_history: token.priceHistory,
+  };
 }
 
-function ensureDb(): DbSchema {
-  try {
-    if (!fs.existsSync(DATA_DIR)) {
-      fs.mkdirSync(DATA_DIR, { recursive: true });
-    }
-    if (!fs.existsSync(DB_PATH)) {
-      const seed = buildSeedDb();
-      fs.writeFileSync(DB_PATH, JSON.stringify(seed, null, 2), "utf8");
-      return seed;
-    }
-    const raw = fs.readFileSync(DB_PATH, "utf8");
-    return JSON.parse(raw) as DbSchema;
-  } catch {
-    return buildSeedDb();
+function mapTradeRow(row: DbTradeRow): TradeRecord {
+  return {
+    id: row.id,
+    tokenId: row.token_id,
+    side: row.side,
+    trader: row.trader,
+    solAmount: Number(row.sol_amount),
+    tokenAmount: Number(row.token_amount),
+    priceSol: Number(row.price_sol),
+    creatorFeeSol: Number(row.creator_fee_sol),
+    txSignature: row.tx_signature,
+    timestamp: Number(row.timestamp),
+  };
+}
+
+function mapClaimRow(row: DbClaimRow): CreatorClaimRecord {
+  return {
+    id: row.id,
+    platform: row.platform,
+    creatorHandle: row.creator_handle,
+    walletAddress: row.wallet_address,
+    amountSol: Number(row.amount_sol),
+    amountUsd: Number(row.amount_usd),
+    tokenIds: row.token_ids || [],
+    txSignature: row.tx_signature,
+    claimedAt: Number(row.claimed_at),
+  };
+}
+
+function assertWriteConfig() {
+  const { url, writeKey } = getSupabaseConfig();
+  if (!url || !writeKey) {
+    throw new Error(
+      "Database write key not configured: add SUPABASE_SERVICE_ROLE_KEY to .env.local / Netlify."
+    );
   }
+  return { url, writeKey };
 }
 
-function saveDb(db: DbSchema): void {
-  try {
-    if (!fs.existsSync(DATA_DIR)) {
-      fs.mkdirSync(DATA_DIR, { recursive: true });
-    }
-    fs.writeFileSync(DB_PATH, JSON.stringify(db, null, 2), "utf8");
-  } catch {
-    // Ignore write failures in read-only runtimes
-  }
-}
-
-export function listTokens(opts?: {
+export async function listTokens(opts?: {
   platform?: Platform | "all";
   sort?: "velocity" | "fees" | "mcap" | "newest";
   query?: string;
-}): {
+}): Promise<{
   tokens: ViralToken[];
   stats: {
     totalTokens: number;
@@ -348,15 +227,49 @@ export function listTokens(opts?: {
     totalVolumeSol: number;
     vampsBlocked: number;
   };
-} {
-  const db = ensureDb();
-  const totalCreatorFeesSol = db.tokens.reduce(
+}> {
+  const { url, readKey } = getSupabaseConfig();
+  if (!url || !readKey) {
+    return {
+      tokens: [],
+      stats: {
+        totalTokens: 0,
+        totalCreatorFeesSol: 0,
+        totalVolumeSol: 0,
+        vampsBlocked: 0,
+      },
+    };
+  }
+
+  const res = await fetch(
+    `${url}/rest/v1/viral_tokens?select=*&order=launched_at.desc`,
+    {
+      headers: sbHeaders(readKey),
+      cache: "no-store",
+    }
+  );
+  if (!res.ok) {
+    return {
+      tokens: [],
+      stats: {
+        totalTokens: 0,
+        totalCreatorFeesSol: 0,
+        totalVolumeSol: 0,
+        vampsBlocked: 0,
+      },
+    };
+  }
+
+  const rows = (await res.json()) as DbTokenRow[];
+  const allTokens = rows.map(mapTokenRow);
+
+  const totalCreatorFeesSol = allTokens.reduce(
     (sum, t) => sum + t.totalCreatorFeesSol,
     0
   );
-  const totalVolumeSol = db.tokens.reduce((sum, t) => sum + t.volume24hSol, 0);
+  const totalVolumeSol = allTokens.reduce((sum, t) => sum + t.volume24hSol, 0);
 
-  let filtered = [...db.tokens];
+  let filtered = [...allTokens];
   if (opts?.platform && opts.platform !== "all") {
     filtered = filtered.filter((t) => t.platform === opts.platform);
   }
@@ -379,47 +292,86 @@ export function listTokens(opts?: {
     case "mcap":
       filtered.sort((a, b) => b.marketCapUsd - a.marketCapUsd);
       break;
-    case "newest":
-      filtered.sort((a, b) => b.launchedAt - a.launchedAt);
-      break;
     case "velocity":
+      filtered.sort(
+        (a, b) => (b.stats?.viralVelocity ?? 0) - (a.stats?.viralVelocity ?? 0)
+      );
+      break;
+    case "newest":
     default:
-      filtered.sort((a, b) => b.stats.viralVelocity - a.stats.viralVelocity);
+      filtered.sort((a, b) => b.launchedAt - a.launchedAt);
       break;
   }
 
   return {
     tokens: filtered,
     stats: {
-      totalTokens: db.tokens.length,
-      totalCreatorFeesSol: Number(totalCreatorFeesSol.toFixed(2)),
-      totalVolumeSol: Number(totalVolumeSol.toFixed(1)),
-      vampsBlocked: 1428 + db.tokens.length * 17,
+      totalTokens: allTokens.length,
+      totalCreatorFeesSol: Number(totalCreatorFeesSol.toFixed(4)),
+      totalVolumeSol: Number(totalVolumeSol.toFixed(3)),
+      vampsBlocked: allTokens.length,
     },
   };
 }
 
-export function findTokenByUrlHash(urlHash: string): ViralToken | undefined {
-  const db = ensureDb();
-  return db.tokens.find((t) => t.urlHash === urlHash);
+export async function findTokenByUrlHash(
+  urlHash: string
+): Promise<ViralToken | undefined> {
+  const { url, readKey } = getSupabaseConfig();
+  if (!url || !readKey) return undefined;
+
+  const res = await fetch(
+    `${url}/rest/v1/viral_tokens?url_hash=eq.${encodeURIComponent(
+      urlHash
+    )}&select=*&limit=1`,
+    {
+      headers: sbHeaders(readKey),
+      cache: "no-store",
+    }
+  );
+  if (!res.ok) return undefined;
+  const rows = (await res.json()) as DbTokenRow[];
+  return rows[0] ? mapTokenRow(rows[0]) : undefined;
 }
 
-export function getTokenWithTrades(id: string): {
+export async function getTokenWithTrades(id: string): Promise<{
   token: ViralToken | null;
   trades: TradeRecord[];
-} {
-  const db = ensureDb();
-  const token =
-    db.tokens.find((t) => t.id === id || t.mintAddress === id) ?? null;
-  if (!token) return { token: null, trades: [] };
-  const trades = db.trades
-    .filter((tr) => tr.tokenId === token.id)
-    .sort((a, b) => b.timestamp - a.timestamp)
-    .slice(0, 30);
-  return { token, trades };
+}> {
+  const { url, readKey } = getSupabaseConfig();
+  if (!url || !readKey) return { token: null, trades: [] };
+
+  const tokenRes = await fetch(
+    `${url}/rest/v1/viral_tokens?or=(id.eq.${encodeURIComponent(
+      id
+    )},mint_address.eq.${encodeURIComponent(id)})&select=*&limit=1`,
+    {
+      headers: sbHeaders(readKey),
+      cache: "no-store",
+    }
+  );
+  if (!tokenRes.ok) return { token: null, trades: [] };
+  const tokenRows = (await tokenRes.json()) as DbTokenRow[];
+  if (!tokenRows[0]) return { token: null, trades: [] };
+  const token = mapTokenRow(tokenRows[0]);
+
+  const tradesRes = await fetch(
+    `${url}/rest/v1/viral_trades?token_id=eq.${encodeURIComponent(
+      token.id
+    )}&select=*&order=timestamp.desc&limit=30`,
+    {
+      headers: sbHeaders(readKey),
+      cache: "no-store",
+    }
+  );
+  const tradeRows = tradesRes.ok
+    ? ((await tradesRes.json()) as DbTradeRow[])
+    : [];
+
+  return { token, trades: tradeRows.map(mapTradeRow) };
 }
 
-export function createCanonicalToken(input: {
+export async function createCanonicalToken(input: {
   name: string;
   ticker: string;
   platform: Platform;
@@ -438,9 +390,10 @@ export function createCanonicalToken(input: {
   onChain?: boolean;
   cluster?: "devnet" | "mainnet-beta" | "simulated";
   launchTxSignature?: string;
-}): { token: ViralToken; txSignature: string } {
-  const db = ensureDb();
-  const existing = db.tokens.find((t) => t.urlHash === input.urlHash);
+}): Promise<{ token: ViralToken; txSignature: string }> {
+  const { url, writeKey } = assertWriteConfig();
+
+  const existing = await findTokenByUrlHash(input.urlHash);
   if (existing) {
     throw new Error(
       `VAMP BLOCKED: A canonical 1-of-1 token ($${existing.ticker}) already exists for this URL.`
@@ -452,16 +405,18 @@ export function createCanonicalToken(input: {
   let realSolReserves = 0;
   let totalCreatorFeesSol = 0;
   let volume24hSol = 0;
-  let holders = 1;
+  const holders = 1;
 
   const initialBuy = Math.max(0, Number(input.initialBuySol ?? 0));
-  const slugBase = input.ticker.toLowerCase().replace(/[^a-z0-9]/g, "") || "viral";
+  const slugBase =
+    input.ticker.toLowerCase().replace(/[^a-z0-9]/g, "") || "viral";
   const id = `${slugBase}-${Date.now().toString(36).slice(-5)}`;
   const mintAddress =
     input.mintAddress || solanaAdapter.deriveCanonicalMint(input.urlHash);
   const txSignature =
     input.launchTxSignature || solanaAdapter.generateTxSignature(`launch-${id}`);
 
+  let firstTrade: DbTradeRow | null = null;
   if (initialBuy > 0) {
     const quote = quoteBuy(
       {
@@ -478,18 +433,18 @@ export function createCanonicalToken(input: {
     totalCreatorFeesSol = Number(quote.creatorFeeSol.toFixed(6));
     volume24hSol = initialBuy;
 
-    db.trades.unshift({
+    firstTrade = {
       id: `tr-${Date.now().toString(36)}`,
-      tokenId: id,
+      token_id: id,
       side: "buy",
-      trader: input.launchedBy || "FirstMover...1of1",
-      solAmount: initialBuy,
-      tokenAmount: Math.round(quote.tokenAmount),
-      priceSol: quote.newPriceSol,
-      creatorFeeSol: quote.creatorFeeSol,
-      txSignature,
+      trader: input.launchedBy || "FirstMover",
+      sol_amount: initialBuy,
+      token_amount: Math.round(quote.tokenAmount),
+      price_sol: quote.newPriceSol,
+      creator_fee_sol: quote.creatorFeeSol,
+      tx_signature: txSignature,
       timestamp: Date.now(),
-    });
+    };
   }
 
   const priceSol = getSpotPriceSol({ virtualSolReserves, virtualTokenReserves });
@@ -501,14 +456,18 @@ export function createCanonicalToken(input: {
   const token: ViralToken = {
     id,
     name: input.name.trim(),
-    ticker: input.ticker.trim().toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 10),
+    ticker: input.ticker
+      .trim()
+      .toUpperCase()
+      .replace(/[^A-Z0-9]/g, "")
+      .slice(0, 10),
     platform: input.platform,
     canonicalUrl: input.canonicalUrl,
     urlHash: input.urlHash,
     mintAddress,
     poolAddress: input.poolAddress,
     onChain: Boolean(input.onChain),
-    cluster: input.cluster || "simulated",
+    cluster: input.cluster || "devnet",
     launchTxSignature: txSignature,
     creatorHandle: input.creatorHandle.toLowerCase().replace(/^@/, ""),
     creatorDisplay: input.creatorDisplay,
@@ -525,12 +484,13 @@ export function createCanonicalToken(input: {
     priceSol,
     marketCapUsd,
     volume24hSol,
-    change24hPct: initialBuy > 0 ? Number(((initialBuy / 30) * 100).toFixed(1)) : 0,
+    change24hPct:
+      initialBuy > 0 ? Number(((initialBuy / 30) * 100).toFixed(1)) : 0,
     holders,
     totalCreatorFeesSol,
     claimedCreatorFeesSol: 0,
     unclaimedCreatorFeesSol: totalCreatorFeesSol,
-    launchedBy: input.launchedBy || "FirstMover...1of1",
+    launchedBy: input.launchedBy || "FirstMover",
     launchedAt: Date.now(),
     priceHistory: [
       {
@@ -554,24 +514,45 @@ export function createCanonicalToken(input: {
     ],
   };
 
-  db.tokens.unshift(token);
-  saveDb(db);
-  void syncTokenToSupabase(token);
+  const insertRes = await fetch(`${url}/rest/v1/viral_tokens`, {
+    method: "POST",
+    headers: sbHeaders(writeKey, "return=minimal"),
+    body: JSON.stringify(toDbTokenRow(token)),
+  });
+
+  if (!insertRes.ok) {
+    const errText = await insertRes.text();
+    if (errText.includes("duplicate key") || insertRes.status === 409) {
+      throw new Error(
+        "VAMP BLOCKED: A canonical 1-of-1 token already exists for this URL."
+      );
+    }
+    throw new Error(`Failed to persist token to database: ${errText}`);
+  }
+
+  if (firstTrade) {
+    await fetch(`${url}/rest/v1/viral_trades`, {
+      method: "POST",
+      headers: sbHeaders(writeKey, "return=minimal"),
+      body: JSON.stringify(firstTrade),
+    });
+  }
+
   return { token, txSignature };
 }
 
-export function executeTrade(input: {
+export async function executeTrade(input: {
   tokenId: string;
   side: "buy" | "sell";
-  amount: number; // SOL for buy, tokens for sell
+  amount: number;
   trader?: string;
-}): { token: ViralToken; trade: TradeRecord } {
-  const db = ensureDb();
-  const idx = db.tokens.findIndex((t) => t.id === input.tokenId);
-  if (idx === -1) {
+  txSignature?: string;
+}): Promise<{ token: ViralToken; trade: TradeRecord }> {
+  const { url, writeKey } = assertWriteConfig();
+  const { token } = await getTokenWithTrades(input.tokenId);
+  if (!token) {
     throw new Error("Token not found");
   }
-  const token = db.tokens[idx];
 
   const state = {
     virtualSolReserves: token.virtualSolReserves,
@@ -623,32 +604,86 @@ export function executeTrade(input: {
     id: `tr-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
     tokenId: token.id,
     side: input.side,
-    trader: input.trader || "SolTrader...8xVn",
+    trader: input.trader || "SolTrader",
     solAmount: Number(quote.solAmount.toFixed(4)),
     tokenAmount: Math.round(quote.tokenAmount),
     priceSol: quote.newPriceSol,
     creatorFeeSol: Number(quote.creatorFeeSol.toFixed(6)),
-    txSignature: solanaAdapter.generateTxSignature(`${token.id}-${Date.now()}`),
+    txSignature:
+      input.txSignature ||
+      solanaAdapter.generateTxSignature(`${token.id}-${Date.now()}`),
     timestamp: Date.now(),
   };
 
-  db.trades.unshift(trade);
-  db.tokens[idx] = token;
-  saveDb(db);
-  void syncTokenToSupabase(token);
-  void syncTradeToSupabase(trade);
+  await fetch(
+    `${url}/rest/v1/viral_tokens?id=eq.${encodeURIComponent(token.id)}`,
+    {
+      method: "PATCH",
+      headers: sbHeaders(writeKey, "return=minimal"),
+      body: JSON.stringify(toDbTokenRow(token)),
+    }
+  );
+
+  await fetch(`${url}/rest/v1/viral_trades`, {
+    method: "POST",
+    headers: sbHeaders(writeKey, "return=minimal"),
+    body: JSON.stringify({
+      id: trade.id,
+      token_id: trade.tokenId,
+      side: trade.side,
+      trader: trade.trader,
+      sol_amount: trade.solAmount,
+      token_amount: trade.tokenAmount,
+      price_sol: trade.priceSol,
+      creator_fee_sol: trade.creatorFeeSol,
+      tx_signature: trade.txSignature,
+      timestamp: trade.timestamp,
+    }),
+  });
 
   return { token, trade };
 }
 
-export function getCreatorFeeSummary(handle: string, platform?: Platform) {
-  const db = ensureDb();
+export async function getCreatorFeeSummary(
+  handle: string,
+  platform?: Platform
+) {
+  const { url, readKey } = getSupabaseConfig();
   const normalized = handle.toLowerCase().replace(/^@/, "");
-  const matchingTokens = db.tokens.filter(
-    (t) =>
-      t.creatorHandle.toLowerCase() === normalized &&
-      (!platform || t.platform === platform)
+  if (!url || !readKey || !normalized) {
+    return {
+      handle: normalized,
+      unclaimedSol: 0,
+      unclaimedUsd: 0,
+      claimedSol: 0,
+      totalSol: 0,
+      tokens: [] as ViralToken[],
+      recentClaims: [] as CreatorClaimRecord[],
+    };
+  }
+
+  const platformFilter = platform
+    ? `&platform=eq.${encodeURIComponent(platform)}`
+    : "";
+  const tokensRes = await fetch(
+    `${url}/rest/v1/viral_tokens?creator_handle=eq.${encodeURIComponent(
+      normalized
+    )}${platformFilter}&select=*`,
+    { headers: sbHeaders(readKey), cache: "no-store" }
   );
+  const matchingTokens = tokensRes.ok
+    ? ((await tokensRes.json()) as DbTokenRow[]).map(mapTokenRow)
+    : [];
+
+  const claimsRes = await fetch(
+    `${url}/rest/v1/creator_claims?creator_handle=eq.${encodeURIComponent(
+      normalized
+    )}&select=*&order=claimed_at.desc&limit=10`,
+    { headers: sbHeaders(readKey), cache: "no-store" }
+  );
+  const recentClaims = claimsRes.ok
+    ? ((await claimsRes.json()) as DbClaimRow[]).map(mapClaimRow)
+    : [];
 
   const unclaimedSol = Number(
     matchingTokens
@@ -660,77 +695,86 @@ export function getCreatorFeeSummary(handle: string, platform?: Platform) {
       .reduce((sum, t) => sum + t.claimedCreatorFeesSol, 0)
       .toFixed(4)
   );
-  const totalSol = Number((unclaimedSol + claimedSol).toFixed(4));
-  const recentClaims = db.claims
-    .filter((c) => c.creatorHandle.toLowerCase() === normalized)
-    .slice(0, 10);
 
   return {
     handle: normalized,
     unclaimedSol,
     unclaimedUsd: Number((unclaimedSol * SOL_PRICE_USD).toFixed(2)),
     claimedSol,
-    totalSol,
+    totalSol: Number((unclaimedSol + claimedSol).toFixed(4)),
     tokens: matchingTokens,
     recentClaims,
   };
 }
 
-export function claimCreatorFees(input: {
+export async function claimCreatorFees(input: {
   handle: string;
   platform: Platform;
   walletAddress: string;
-}): {
+  txSignature?: string;
+}): Promise<{
   claim: CreatorClaimRecord;
-  summary: ReturnType<typeof getCreatorFeeSummary>;
-} {
-  const db = ensureDb();
-  const normalized = input.handle.toLowerCase().replace(/^@/, "");
-  const matching = db.tokens.filter(
-    (t) => t.creatorHandle.toLowerCase() === normalized
-  );
-
-  const unclaimedSol = Number(
-    matching.reduce((sum, t) => sum + t.unclaimedCreatorFeesSol, 0).toFixed(4)
-  );
-
-  if (unclaimedSol <= 0) {
+  summary: Awaited<ReturnType<typeof getCreatorFeeSummary>>;
+}> {
+  const { url, writeKey } = assertWriteConfig();
+  const summaryBefore = await getCreatorFeeSummary(input.handle);
+  if (summaryBefore.unclaimedSol <= 0) {
     throw new Error("No unclaimed creator fees available for this handle yet.");
   }
 
   const tokenIds: string[] = [];
-  for (const token of matching) {
+  for (const token of summaryBefore.tokens) {
     if (token.unclaimedCreatorFeesSol > 0) {
-      token.claimedCreatorFeesSol = Number(
-        (token.claimedCreatorFeesSol + token.unclaimedCreatorFeesSol).toFixed(4)
-      );
-      token.unclaimedCreatorFeesSol = 0;
-      token.creatorVerified = true;
+      const updated: ViralToken = {
+        ...token,
+        claimedCreatorFeesSol: Number(
+          (token.claimedCreatorFeesSol + token.unclaimedCreatorFeesSol).toFixed(4)
+        ),
+        unclaimedCreatorFeesSol: 0,
+        creatorVerified: true,
+      };
       tokenIds.push(token.id);
+      await fetch(
+        `${url}/rest/v1/viral_tokens?id=eq.${encodeURIComponent(token.id)}`,
+        {
+          method: "PATCH",
+          headers: sbHeaders(writeKey, "return=minimal"),
+          body: JSON.stringify(toDbTokenRow(updated)),
+        }
+      );
     }
   }
 
   const claim: CreatorClaimRecord = {
     id: `clm-${Date.now().toString(36)}`,
     platform: input.platform,
-    creatorHandle: normalized,
+    creatorHandle: summaryBefore.handle,
     walletAddress: input.walletAddress,
-    amountSol: unclaimedSol,
-    amountUsd: Number((unclaimedSol * SOL_PRICE_USD).toFixed(2)),
+    amountSol: summaryBefore.unclaimedSol,
+    amountUsd: Number((summaryBefore.unclaimedSol * SOL_PRICE_USD).toFixed(2)),
     tokenIds,
-    txSignature: solanaAdapter.generateTxSignature(`claim-${normalized}`),
+    txSignature:
+      input.txSignature ||
+      solanaAdapter.generateTxSignature(`claim-${summaryBefore.handle}`),
     claimedAt: Date.now(),
   };
 
-  db.claims.unshift(claim);
-  saveDb(db);
-  void syncClaimToSupabase(claim);
-  for (const token of matching) {
-    void syncTokenToSupabase(token);
-  }
+  await fetch(`${url}/rest/v1/creator_claims`, {
+    method: "POST",
+    headers: sbHeaders(writeKey, "return=minimal"),
+    body: JSON.stringify({
+      id: claim.id,
+      platform: claim.platform,
+      creator_handle: claim.creatorHandle,
+      wallet_address: claim.walletAddress,
+      amount_sol: claim.amountSol,
+      amount_usd: claim.amountUsd,
+      token_ids: claim.tokenIds,
+      tx_signature: claim.txSignature,
+      claimed_at: claim.claimedAt,
+    }),
+  });
 
-  return {
-    claim,
-    summary: getCreatorFeeSummary(normalized),
-  };
+  const summaryAfter = await getCreatorFeeSummary(summaryBefore.handle);
+  return { claim, summary: summaryAfter };
 }

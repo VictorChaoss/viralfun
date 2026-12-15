@@ -340,10 +340,10 @@ export function ShowcaseSections() {
 
           <div className="mt-6 flex items-center justify-between">
             <Link
-              href="/token/trending-ai-agent"
+              href="/#launch"
               className="inline-flex items-center gap-2 text-xs font-bold text-[#1CF59F] hover:underline"
             >
-              Inspect live repo token <ArrowRight className="w-3.5 h-3.5" />
+              Launch a GitHub repo coin <ArrowRight className="w-3.5 h-3.5" />
             </Link>
             <SolanaLiveBadge />
           </div>

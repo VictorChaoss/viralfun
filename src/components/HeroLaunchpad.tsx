@@ -30,20 +30,19 @@ import type { CanonicalUrlInfo, ViralToken } from "@/lib/types";
 const SAMPLE_URLS = [
   {
     label: "GitHub Repo",
-    url: "https://github.com/vercel/next.js",
+    url: "https://github.com/solana-labs/solana",
   },
   {
-    label: "Viral X Post",
-    url: "https://x.com/solana/status/1892041928471928",
+    label: "X Post",
+    url: "https://x.com/solana/status/1847683295915049000",
   },
   {
-    label: "TikTok Clip",
-    url: "https://tiktok.com/@mrbeast/video/74829104829104",
+    label: "TikTok Video",
+    url: "https://www.tiktok.com/@tiktok/video/7106594312292453675",
   },
   {
-    label: "Test Vamp Block",
-    url: "https://x.com/internethistory/status/1842910482910482",
-    isVampTest: true,
+    label: "Instagram Reel",
+    url: "https://www.instagram.com/p/C8X8J8xP0A-/",
   },
 ];
 
@@ -278,11 +277,7 @@ export function HeroLaunchpad({
                       key={sample.label}
                       type="button"
                       onClick={() => void inspectUrl(sample.url)}
-                      className={`px-2.5 py-1 rounded-lg border text-[11px] font-medium transition cursor-pointer ${
-                        sample.isVampTest
-                          ? "border-red-500/35 bg-red-500/10 text-red-300 hover:bg-red-500/20"
-                          : "border-white/10 bg-white/[0.04] text-slate-300 hover:border-[#1CF59F]/40 hover:text-[#1CF59F]"
-                      }`}
+                      className="px-2.5 py-1 rounded-lg border border-white/10 bg-white/[0.04] text-[11px] font-medium text-slate-300 hover:border-[#1CF59F]/40 hover:text-[#1CF59F] transition cursor-pointer"
                     >
                       {sample.label}
                     </button>

@@ -30,7 +30,7 @@ export async function POST(req: Request) {
       );
     }
 
-    const { token } = getTokenWithTrades(body.tokenId);
+    const { token } = await getTokenWithTrades(body.tokenId);
     if (!token || !token.poolAddress) {
       return NextResponse.json(
         { error: "This token does not have an on-chain Meteora DBC pool address." },

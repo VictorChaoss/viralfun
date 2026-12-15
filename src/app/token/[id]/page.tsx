@@ -175,6 +175,7 @@ export default function TokenDetailPage() {
           side,
           amount: numeric,
           trader: traderLabel,
+          txSignature: onChainSig || undefined,
         }),
       });
       const data = await res.json();

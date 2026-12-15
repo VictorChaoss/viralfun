@@ -11,6 +11,7 @@ export async function POST(
       side?: "buy" | "sell";
       amount?: number;
       trader?: string;
+      txSignature?: string;
     };
 
     if (body.side !== "buy" && body.side !== "sell") {
@@ -24,11 +25,12 @@ export async function POST(
       );
     }
 
-    const result = executeTrade({
+    const result = await executeTrade({
       tokenId: id,
       side: body.side,
       amount,
       trader: body.trader,
+      txSignature: body.txSignature,
     });
     return NextResponse.json(result);
   } catch (err) {

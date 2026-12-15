@@ -13,7 +13,7 @@ export async function GET(req: Request) {
       { status: 400 }
     );
   }
-  const summary = getCreatorFeeSummary(handle, platform);
+  const summary = await getCreatorFeeSummary(handle, platform);
   return NextResponse.json(summary);
 }
 
@@ -49,7 +49,7 @@ export async function POST(req: Request) {
       }
     }
 
-    const result = claimCreatorFees({
+    const result = await claimCreatorFees({
       handle: body.handle,
       platform: body.platform || "x",
       walletAddress: body.walletAddress,

@@ -6,7 +6,7 @@ export async function GET(
   context: { params: Promise<{ id: string }> }
 ) {
   const { id } = await context.params;
-  const result = getTokenWithTrades(id);
+  const result = await getTokenWithTrades(id);
   if (!result.token) {
     return NextResponse.json({ error: "Token not found" }, { status: 404 });
   }

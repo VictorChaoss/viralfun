@@ -35,7 +35,7 @@ export async function POST(req: Request) {
     }
 
     const parsed = canonicalizeViralUrl(body.url ?? "");
-    const existing = findTokenByUrlHash(parsed.urlHash);
+    const existing = await findTokenByUrlHash(parsed.urlHash);
     if (existing) {
       return NextResponse.json(
         {

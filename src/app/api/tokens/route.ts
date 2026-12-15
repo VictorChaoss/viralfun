@@ -11,7 +11,7 @@ export async function GET(req: Request) {
     "velocity";
   const query = searchParams.get("q") || undefined;
 
-  const data = listTokens({ platform, sort, query });
+  const data = await listTokens({ platform, sort, query });
   return NextResponse.json(data);
 }
 
@@ -32,7 +32,7 @@ export async function POST(req: Request) {
     };
 
     const parsed = canonicalizeViralUrl(body.url ?? "");
-    const { token, txSignature } = createCanonicalToken({
+    const { token, txSignature } = await createCanonicalToken({
       name: body.name?.trim() || parsed.suggestedName,
       ticker: body.ticker?.trim() || parsed.suggestedTicker,
       platform: parsed.platform,

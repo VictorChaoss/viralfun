@@ -30,10 +30,10 @@ function formatUsd(n: number): string {
 export function DiscoveryFeed({ refreshKey = 0 }: { refreshKey?: number }) {
   const [tokens, setTokens] = useState<ViralToken[]>([]);
   const [stats, setStats] = useState<GlobalStats>({
-    totalTokens: 6,
-    totalCreatorFeesSol: 493.9,
-    totalVolumeSol: 49390,
-    vampsBlocked: 1530,
+    totalTokens: 0,
+    totalCreatorFeesSol: 0,
+    totalVolumeSol: 0,
+    vampsBlocked: 0,
   });
   const [platform, setPlatform] = useState<Platform | "all">("all");
   const [sort, setSort] = useState<"velocity" | "fees" | "mcap" | "newest">(
@@ -184,11 +184,24 @@ export function DiscoveryFeed({ refreshKey = 0 }: { refreshKey?: number }) {
           ))}
         </div>
       ) : tokens.length === 0 ? (
-        <div className="viral-card rounded-2xl p-10 text-center">
-          <p className="text-slate-300 text-sm">
-            No canonical tokens match your filter yet. Paste a link above to
-            mint the 1-of-1!
+        <div className="viral-card-mint rounded-2xl p-12 text-center">
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#1CF59F]/12 border border-[#1CF59F]/35 font-mono text-[11px] font-bold text-[#1CF59F] mb-3">
+            LIVE ON SOLANA DEVNET • METEORA DBC
+          </div>
+          <h3 className="font-display text-2xl font-bold text-white">
+            No canonical coins launched yet
+          </h3>
+          <p className="mt-2 text-slate-400 text-sm max-w-md mx-auto">
+            Be the first mover. Paste any viral X post, GitHub repo, TikTok
+            video, or Instagram reel in the launch bar above to mint its 1-of-1
+            coin.
           </p>
+          <a
+            href="#launch"
+            className="mt-5 inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#1CF59F] hover:bg-[#34FFAE] text-[#05120C] font-bold text-xs uppercase tracking-wider transition mint-glow"
+          >
+            Launch the First 1-of-1 Coin
+          </a>
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">

@@ -33,7 +33,7 @@ interface FeeSummary {
 
 function ClaimPortalInner() {
   const searchParams = useSearchParams();
-  const { user, openAuthModal, signInAsCreator } = useViralAuth();
+  const { user, openAuthModal } = useViralAuth();
 
   const [summary, setSummary] = useState<FeeSummary | null>(null);
   const [loading, setLoading] = useState(false);
@@ -43,9 +43,13 @@ function ClaimPortalInner() {
 
   const queryHandle = searchParams.get("handle");
   const queryPlatform = (searchParams.get("platform") as Platform) || undefined;
-  const activeHandle = user?.handle || queryHandle || "trendingcreator";
+  const activeHandle = user?.handle || queryHandle || "";
 
   const fetchFees = useCallback(async (handle: string) => {
+    if (!handle) {
+      setSummary(null);
+      return;
+    }
     setLoading(true);
     setError(null);
     try {
@@ -179,26 +183,9 @@ function ClaimPortalInner() {
               })}
             </div>
 
-            {/* Instant preview switcher for testing */}
-            <div className="mt-5 pt-4 border-t border-white/[0.08]">
-              <div className="text-[11px] text-slate-400 text-center mb-2.5">
-                Verified ownership locks your canonical fees. Or preview a
-                creator vault:
-              </div>
-              <div className="flex flex-wrap items-center justify-center gap-1.5">
-                {socialButtons.map((b) => (
-                  <button
-                    key={b.demoHandle}
-                    type="button"
-                    onClick={() => signInAsCreator(b.platform, b.demoHandle)}
-                    className="px-2.5 py-1 rounded-lg bg-white/[0.04] hover:bg-[#1CF59F]/15 border border-white/10 text-[11px] font-mono text-slate-300 hover:text-[#1CF59F] transition cursor-pointer"
-                  >
-                    {b.platform === "github"
-                      ? b.demoHandle
-                      : `@${b.demoHandle}`}
-                  </button>
-                ))}
-              </div>
+            <div className="mt-5 pt-4 border-t border-white/[0.08] text-[11px] text-slate-400 text-center">
+              Verified ownership locks your canonical fees. Powered by Privy
+              OAuth + embedded Solana wallets.
             </div>
           </div>
 
@@ -225,7 +212,9 @@ function ClaimPortalInner() {
                 <CheckCircle2 className="w-3.5 h-3.5" />
                 {user
                   ? `Verified Author • ${user.displayName}`
-                  : `Previewing @${activeHandle}`}
+                  : activeHandle
+                  ? `Checking @${activeHandle}`
+                  : "Sign in to view your unclaimed fees"}
               </div>
 
               {loading ? (
