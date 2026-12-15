@@ -1,0 +1,136 @@
+@import "tailwindcss";
+
+@theme inline {
+  --font-display: "Space Grotesk", system-ui, sans-serif;
+  --font-sans: "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", monospace;
+  --color-mint: #1cf59f;
+  --color-mint-bright: #34ffae;
+  --color-mint-dim: #12b876;
+  --color-obsidian: #070b0e;
+  --color-panel: #0e161b;
+  --color-panel-elevated: #121d24;
+}
+
+:root {
+  color-scheme: dark;
+}
+
+html {
+  scroll-behavior: smooth;
+  background-color: #070b0e;
+  color: #f4f9f7;
+}
+
+body {
+  background-color: #070b0e;
+  color: #f4f9f7;
+  font-family: "Plus Jakarta Sans", system-ui, sans-serif;
+  overflow-x: hidden;
+  min-height: 100vh;
+}
+
+/* Signature viral.fun radar + emerald grid backdrop */
+.viral-grid-bg {
+  background-color: #070b0e;
+  background-image:
+    radial-gradient(circle at 50% 0%, rgba(28, 245, 159, 0.14) 0%, rgba(7, 11, 14, 0) 52%),
+    radial-gradient(circle at 82% 24%, rgba(28, 245, 159, 0.09) 0%, rgba(7, 11, 14, 0) 40%),
+    linear-gradient(to right, rgba(28, 245, 159, 0.045) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(28, 245, 159, 0.045) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 64px 64px, 64px 64px;
+}
+
+.viral-card {
+  background: linear-gradient(
+    180deg,
+    rgba(16, 25, 31, 0.86) 0%,
+    rgba(10, 16, 20, 0.92) 100%
+  );
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(18px);
+  box-shadow:
+    0 20px 50px rgba(0, 0, 0, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+.viral-card-mint {
+  background: linear-gradient(
+    180deg,
+    rgba(14, 29, 27, 0.88) 0%,
+    rgba(10, 17, 20, 0.94) 100%
+  );
+  border: 1px solid rgba(28, 245, 159, 0.34);
+  backdrop-filter: blur(18px);
+  box-shadow:
+    0 0 40px rgba(28, 245, 159, 0.1),
+    0 24px 60px rgba(0, 0, 0, 0.5),
+    inset 0 1px 0 rgba(28, 245, 159, 0.16);
+}
+
+.viral-card-danger {
+  background: linear-gradient(
+    180deg,
+    rgba(26, 17, 20, 0.85) 0%,
+    rgba(14, 15, 19, 0.94) 100%
+  );
+  border: 1px solid rgba(239, 68, 68, 0.28);
+  backdrop-filter: blur(18px);
+  box-shadow:
+    0 0 36px rgba(239, 68, 68, 0.08),
+    0 24px 60px rgba(0, 0, 0, 0.5);
+}
+
+.mint-glow {
+  box-shadow:
+    0 0 24px rgba(28, 245, 159, 0.38),
+    0 0 60px rgba(28, 245, 159, 0.14);
+}
+
+.mint-text-glow {
+  text-shadow: 0 0 28px rgba(28, 245, 159, 0.42);
+}
+
+@keyframes floatSlow {
+  0%, 100% {
+    transform: translateY(0px) rotate(0deg);
+  }
+  50% {
+    transform: translateY(-7px) rotate(1.2deg);
+  }
+}
+
+@keyframes pulseRing {
+  0%, 100% {
+    opacity: 0.22;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.42;
+    transform: scale(1.03);
+  }
+}
+
+.animate-float-slow {
+  animation: floatSlow 5.5s ease-in-out infinite;
+}
+
+.animate-pulse-ring {
+  animation: pulseRing 6s ease-in-out infinite;
+}
+
+/* Scrollbar polish */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: #070b0e;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(28, 245, 159, 0.22);
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(28, 245, 159, 0.4);
+}

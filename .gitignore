@@ -1,0 +1,9 @@
+node_modules
+.next
+out
+.env.local
+data/db.json
+data/devnet-authority.json
+*.tiff
+*.tsbuildinfo
+.DS_Store
