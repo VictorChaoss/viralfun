@@ -1,8 +1,17 @@
 "use client";
 
-import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { X as CloseIcon, CheckCircle2, Sparkles, Wallet } from "lucide-react";
 import { PlatformIcon, ViralLogo } from "./Brand";
+import type { PrivyActionsRef } from "./PrivyClientWrapper";
 import type { AuthSessionUser, Platform } from "@/lib/types";
 
 interface ViralAuthContextValue {
@@ -272,19 +281,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const privyAppId = process.env.NEXT_PUBLIC_PRIVY_APP_ID?.trim() || "";
   const [PrivyComp, setPrivyComp] = useState<React.ComponentType<{
     appId: string;
-    onState: (state: {
-      user: AuthSessionUser | null;
-      login: () => void;
-      logout: () => void;
-    }) => void;
-    children?: React.ReactNode;
+    actionsRef: React.MutableRefObject<PrivyActionsRef>;
+    onUserChange: (user: AuthSessionUser | null) => void;
   }> | null>(null);
-  const [privyState, setPrivyState] = useState<{
-    user: AuthSessionUser | null;
-    login: () => void;
-    logout: () => void;
-  }>({
-    user: null,
+  const [privyUser, setPrivyUser] = useState<AuthSessionUser | null>(null);
+  const actionsRef = useRef<PrivyActionsRef>({
     login: () => {},
     logout: () => {},
   });
@@ -296,33 +297,31 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       .catch(() => {});
   }, [privyAppId]);
 
-  const handlePrivyState = useCallback(
-    (next: {
-      user: AuthSessionUser | null;
-      login: () => void;
-      logout: () => void;
-    }) => {
-      setPrivyState(next);
-    },
-    []
+  const handleUserChange = useCallback((next: AuthSessionUser | null) => {
+    setPrivyUser(next);
+  }, []);
+
+  const privyContextValue = useMemo<ViralAuthContextValue>(
+    () => ({
+      user: privyUser,
+      privyConfigured: true,
+      openAuthModal: () => actionsRef.current.login(),
+      signInAsCreator: () => actionsRef.current.login(),
+      logout: () => actionsRef.current.logout(),
+    }),
+    [privyUser]
   );
 
-  // When Privy is configured, keep children stably mounted inside ViralAuthContext.Provider
-  // and mount PrivyComp as a sibling so loading Privy NEVER remounts the Next.js router tree!
   if (privyAppId.length > 0) {
     return (
-      <ViralAuthContext.Provider
-        value={{
-          user: privyState.user,
-          privyConfigured: true,
-          openAuthModal: () => privyState.login(),
-          signInAsCreator: () => privyState.login(),
-          logout: () => privyState.logout(),
-        }}
-      >
+      <ViralAuthContext.Provider value={privyContextValue}>
         {children}
         {PrivyComp ? (
-          <PrivyComp appId={privyAppId} onState={handlePrivyState} />
+          <PrivyComp
+            appId={privyAppId}
+            actionsRef={actionsRef}
+            onUserChange={handleUserChange}
+          />
         ) : null}
       </ViralAuthContext.Provider>
     );

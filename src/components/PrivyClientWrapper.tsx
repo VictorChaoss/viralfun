@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef } from "react";
 import { PrivyProvider, usePrivy } from "@privy-io/react-auth";
 import type { AuthSessionUser, Platform } from "@/lib/types";
 
@@ -18,23 +18,33 @@ function deterministicSolWallet(handle: string): string {
   return addr + "vfun";
 }
 
+export interface PrivyActionsRef {
+  login: () => void;
+  logout: () => void;
+}
+
 function PrivyBridgeInner({
-  onState,
-  children,
+  actionsRef,
+  onUserChange,
 }: {
-  onState: (state: {
-    user: AuthSessionUser | null;
-    login: () => void;
-    logout: () => void;
-  }) => void;
-  children: React.ReactNode;
+  actionsRef: React.MutableRefObject<PrivyActionsRef>;
+  onUserChange: (user: AuthSessionUser | null) => void;
 }) {
   const { authenticated, user: privyUser, login, logout } = usePrivy();
-  const [sessionUser, setSessionUser] = useState<AuthSessionUser | null>(null);
+  const lastUserKeyRef = useRef<string>("null");
+
+  // Keep latest Privy login/logout callbacks in a ref (NEVER triggers parent re-renders)
+  actionsRef.current.login = () => login();
+  actionsRef.current.logout = () => {
+    void logout();
+  };
 
   useEffect(() => {
     if (!authenticated || !privyUser) {
-      setSessionUser(null);
+      if (lastUserKeyRef.current !== "null") {
+        lastUserKeyRef.current = "null";
+        onUserChange(null);
+      }
       return;
     }
 
@@ -74,41 +84,31 @@ function PrivyBridgeInner({
       privyUser.wallet?.address ||
       deterministicSolWallet(handle);
 
-    setSessionUser({
-      id: privyUser.id,
-      platform,
-      handle,
-      displayName,
-      walletAddress,
-      isPrivy: true,
-    });
-  }, [authenticated, privyUser]);
+    const nextKey = `${privyUser.id}|${platform}|${handle}|${walletAddress}`;
+    if (lastUserKeyRef.current !== nextKey) {
+      lastUserKeyRef.current = nextKey;
+      onUserChange({
+        id: privyUser.id,
+        platform,
+        handle,
+        displayName,
+        walletAddress,
+        isPrivy: true,
+      });
+    }
+  }, [authenticated, privyUser, onUserChange]);
 
-  useEffect(() => {
-    onState({
-      user: sessionUser,
-      login,
-      logout: () => {
-        void logout();
-      },
-    });
-  }, [sessionUser, login, logout, onState]);
-
-  return <>{children}</>;
+  return null;
 }
 
 export default function PrivyClientWrapper({
   appId,
-  onState,
-  children,
+  actionsRef,
+  onUserChange,
 }: {
   appId: string;
-  onState: (state: {
-    user: AuthSessionUser | null;
-    login: () => void;
-    logout: () => void;
-  }) => void;
-  children?: React.ReactNode;
+  actionsRef: React.MutableRefObject<PrivyActionsRef>;
+  onUserChange: (user: AuthSessionUser | null) => void;
 }) {
   return (
     <PrivyProvider
@@ -126,7 +126,7 @@ export default function PrivyClientWrapper({
         },
       }}
     >
-      <PrivyBridgeInner onState={onState}>{children}</PrivyBridgeInner>
+      <PrivyBridgeInner actionsRef={actionsRef} onUserChange={onUserChange} />
     </PrivyProvider>
   );
 }
