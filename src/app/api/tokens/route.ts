@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { canonicalizeViralUrl } from "@/lib/canonicalize";
+import { enrichTokensWithLiveMarketData } from "@/lib/dexscreener";
 import { createCanonicalToken, listTokens } from "@/lib/store";
 import type { Platform } from "@/lib/types";
 
@@ -12,7 +13,11 @@ export async function GET(req: Request) {
   const query = searchParams.get("q") || undefined;
 
   const data = await listTokens({ platform, sort, query });
-  return NextResponse.json(data);
+  const enrichedTokens = await enrichTokensWithLiveMarketData(data.tokens);
+  if (sort === "mcap") {
+    enrichedTokens.sort((a, b) => b.marketCapUsd - a.marketCapUsd);
+  }
+  return NextResponse.json({ ...data, tokens: enrichedTokens });
 }
 
 export async function POST(req: Request) {

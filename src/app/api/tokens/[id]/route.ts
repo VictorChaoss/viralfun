@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { enrichTokensWithLiveMarketData } from "@/lib/dexscreener";
 import { getTokenWithTrades } from "@/lib/store";
 
 export async function GET(
@@ -10,5 +11,6 @@ export async function GET(
   if (!result.token) {
     return NextResponse.json({ error: "Token not found" }, { status: 404 });
   }
-  return NextResponse.json(result);
+  const [enriched] = await enrichTokensWithLiveMarketData([result.token]);
+  return NextResponse.json({ ...result, token: enriched });
 }

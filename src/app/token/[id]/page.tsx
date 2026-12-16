@@ -78,6 +78,10 @@ export default function TokenDetailPage() {
 
   useEffect(() => {
     void loadToken();
+    const interval = setInterval(() => {
+      void loadToken();
+    }, 15_000);
+    return () => clearInterval(interval);
   }, [loadToken]);
 
   const copyText = (key: string, value: string) => {
@@ -345,8 +349,13 @@ export default function TokenDetailPage() {
               <div className="mt-0.5 font-display text-xl font-bold text-white">
                 {formatUsd(token.marketCapUsd)}
               </div>
-              <div className="text-[11px] font-mono text-[#1CF59F]">
-                +{token.change24hPct.toFixed(1)}%
+              <div
+                className={`text-[11px] font-mono ${
+                  token.change24hPct >= 0 ? "text-[#1CF59F]" : "text-rose-400"
+                }`}
+              >
+                {token.change24hPct >= 0 ? "+" : ""}
+                {token.change24hPct.toFixed(1)}%
               </div>
             </div>
             <div className="rounded-xl bg-[#070D11] border border-white/[0.08] px-4 py-3">
@@ -382,7 +391,15 @@ export default function TokenDetailPage() {
           <ViralContentEmbed token={token} />
 
           <div className="viral-card rounded-2xl p-5">
-            <BondingChart history={token.priceHistory} />
+            <BondingChart
+              history={token.priceHistory}
+              mintAddress={token.mintAddress}
+              poolAddress={token.poolAddress}
+              onChain={token.onChain}
+              cluster={token.cluster}
+              liveMarketCapUsd={token.marketCapUsd}
+              livePriceSol={token.priceSol}
+            />
 
             {/* Bonding Curve Progress */}
             <div className="mt-5 pt-4 border-t border-white/[0.08]">
