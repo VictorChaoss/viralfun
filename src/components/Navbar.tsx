@@ -11,10 +11,10 @@ export function Navbar() {
   const { user, openAuthModal, logout } = useViralAuth();
 
   const navItems = [
-    { href: "/", label: "Discover" },
-    { href: "/#launch", label: "Launch 1-of-1" },
-    { href: "/claim", label: "Claim Fees" },
-    { href: "/#how-it-works", label: "How It Works" },
+    { href: "/#discover", label: "Discover", match: "/" },
+    { href: "/#launch", label: "Launch 1-of-1", match: "#launch" },
+    { href: "/claim", label: "Claim Fees", match: "/claim" },
+    { href: "/#how-it-works", label: "How It Works", match: "#how-it-works" },
   ];
 
   return (
@@ -32,9 +32,11 @@ export function Navbar() {
         <nav className="hidden md:flex items-center gap-1 bg-white/[0.03] border border-white/[0.06] rounded-full p-1">
           {navItems.map((item) => {
             const active =
-              item.href === "/"
+              item.match === "/"
                 ? pathname === "/"
-                : pathname.startsWith(item.href) && item.href !== "/";
+                : item.match === "/claim"
+                ? pathname.startsWith("/claim")
+                : false;
             return (
               <Link
                 key={item.href}

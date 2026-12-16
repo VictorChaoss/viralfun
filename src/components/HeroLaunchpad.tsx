@@ -227,7 +227,7 @@ export function HeroLaunchpad({
           </p>
 
           {/* Instant 1-of-1 URL Launch Bar */}
-          <div id="launch" className="w-full max-w-2xl mt-8">
+          <div id="launch" className="w-full max-w-2xl mt-8 scroll-mt-24">
             <div className="viral-card-mint rounded-2xl p-2 sm:p-2.5">
               <form
                 onSubmit={(e) => {

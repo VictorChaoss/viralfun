@@ -108,7 +108,7 @@ export default function PrivyClientWrapper({
     login: () => void;
     logout: () => void;
   }) => void;
-  children: React.ReactNode;
+  children?: React.ReactNode;
 }) {
   return (
     <PrivyProvider

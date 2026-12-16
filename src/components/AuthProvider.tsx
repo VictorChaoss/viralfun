@@ -269,7 +269,7 @@ function LocalAuthBridge({ children }: { children: React.ReactNode }) {
 }
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
-  const privyAppId = process.env.NEXT_PUBLIC_PRIVY_APP_ID;
+  const privyAppId = process.env.NEXT_PUBLIC_PRIVY_APP_ID?.trim() || "";
   const [PrivyComp, setPrivyComp] = useState<React.ComponentType<{
     appId: string;
     onState: (state: {
@@ -277,7 +277,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       login: () => void;
       logout: () => void;
     }) => void;
-    children: React.ReactNode;
+    children?: React.ReactNode;
   }> | null>(null);
   const [privyState, setPrivyState] = useState<{
     user: AuthSessionUser | null;
@@ -290,7 +290,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   });
 
   useEffect(() => {
-    if (!privyAppId || !privyAppId.trim()) return;
+    if (!privyAppId) return;
     import("./PrivyClientWrapper")
       .then((mod) => setPrivyComp(() => mod.default))
       .catch(() => {});
@@ -307,21 +307,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     []
   );
 
-  if (privyAppId && privyAppId.trim().length > 0 && PrivyComp) {
+  // When Privy is configured, keep children stably mounted inside ViralAuthContext.Provider
+  // and mount PrivyComp as a sibling so loading Privy NEVER remounts the Next.js router tree!
+  if (privyAppId.length > 0) {
     return (
-      <PrivyComp appId={privyAppId} onState={handlePrivyState}>
-        <ViralAuthContext.Provider
-          value={{
-            user: privyState.user,
-            privyConfigured: true,
-            openAuthModal: () => privyState.login(),
-            signInAsCreator: () => privyState.login(),
-            logout: () => privyState.logout(),
-          }}
-        >
-          {children}
-        </ViralAuthContext.Provider>
-      </PrivyComp>
+      <ViralAuthContext.Provider
+        value={{
+          user: privyState.user,
+          privyConfigured: true,
+          openAuthModal: () => privyState.login(),
+          signInAsCreator: () => privyState.login(),
+          logout: () => privyState.logout(),
+        }}
+      >
+        {children}
+        {PrivyComp ? (
+          <PrivyComp appId={privyAppId} onState={handlePrivyState} />
+        ) : null}
+      </ViralAuthContext.Provider>
     );
   }
 

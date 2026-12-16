@@ -27,7 +27,7 @@ export function ShowcaseSections() {
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 space-y-24 mt-20">
       {/* SECTION 1: 3-Step Flow (Recreates Image 4) */}
-      <section id="how-it-works">
+      <section id="how-it-works" className="scroll-mt-24">
         <div className="text-center max-w-3xl mx-auto mb-10">
           <h2 className="font-display text-3xl sm:text-5xl font-bold text-white uppercase">
             FROM VIRAL LINK TO LIVE COIN IN{" "}

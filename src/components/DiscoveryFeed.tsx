@@ -74,7 +74,7 @@ export function DiscoveryFeed({ refreshKey = 0 }: { refreshKey?: number }) {
   ];
 
   return (
-    <section className="max-w-7xl mx-auto px-4 sm:px-6 py-8">
+    <section id="discover" className="max-w-7xl mx-auto px-4 sm:px-6 py-8 scroll-mt-20">
       {/* Global Protocol Telemetry Bar */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-10">
         {[
