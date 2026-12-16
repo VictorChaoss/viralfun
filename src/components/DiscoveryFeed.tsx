@@ -186,7 +186,7 @@ export function DiscoveryFeed({ refreshKey = 0 }: { refreshKey?: number }) {
       ) : tokens.length === 0 ? (
         <div className="viral-card-mint rounded-2xl p-12 text-center">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#1CF59F]/12 border border-[#1CF59F]/35 font-mono text-[11px] font-bold text-[#1CF59F] mb-3">
-            LIVE ON SOLANA DEVNET • METEORA DBC
+            LIVE ON SOLANA • METEORA DBC
           </div>
           <h3 className="font-display text-2xl font-bold text-white">
             No canonical coins launched yet
@@ -194,7 +194,7 @@ export function DiscoveryFeed({ refreshKey = 0 }: { refreshKey?: number }) {
           <p className="mt-2 text-slate-400 text-sm max-w-md mx-auto">
             Be the first mover. Paste any viral X post, GitHub repo, TikTok
             video, or Instagram reel in the launch bar above to mint its 1-of-1
-            coin.
+            coin on Solana.
           </p>
           <a
             href="#launch"
