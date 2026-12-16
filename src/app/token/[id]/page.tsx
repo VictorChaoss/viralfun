@@ -255,7 +255,16 @@ export default function TokenDetailPage() {
       <div className="viral-card rounded-2xl p-6 mb-6">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
           <div className="flex items-start gap-4">
-            <ViralCoinOrb size="md" />
+            {token.imageUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={token.imageUrl}
+                alt={token.name}
+                className="w-20 h-20 rounded-2xl object-cover border border-[#1CF59F]/45 shadow-[0_0_24px_rgba(28,245,159,0.28)] shrink-0"
+              />
+            ) : (
+              <ViralCoinOrb size="md" />
+            )}
             <div>
               <div className="flex flex-wrap items-center gap-2.5">
                 <h1 className="font-display text-2xl sm:text-3xl font-bold text-white">

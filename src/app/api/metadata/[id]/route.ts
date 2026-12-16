@@ -27,6 +27,7 @@ export async function GET(
     name: token.name,
     symbol: token.ticker,
     description: token.description,
+    image: token.imageUrl || undefined,
     external_url: token.canonicalUrl,
     attributes: [
       { trait_type: "Launchpad", value: "viral.fun" },

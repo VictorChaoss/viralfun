@@ -5,10 +5,13 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
   ArrowRight,
+  Check,
   CheckCircle2,
+  Copy,
   Download,
   ExternalLink,
   Loader2,
+  ShieldCheck,
   Sparkles,
   Wallet,
 } from "lucide-react";
@@ -19,6 +22,7 @@ import {
   ViralLogo,
 } from "@/components/Brand";
 import { useViralAuth } from "@/components/AuthProvider";
+import { connectBrowserSolanaWallet } from "@/lib/solana/wallet-client";
 import type { CreatorClaimRecord, Platform, ViralToken } from "@/lib/types";
 
 interface FeeSummary {
@@ -31,19 +35,52 @@ interface FeeSummary {
   recentClaims: CreatorClaimRecord[];
 }
 
+interface BioVerifiedSession {
+  verificationId: string;
+  platform: Platform;
+  handle: string;
+  walletAddress: string;
+}
+
 function ClaimPortalInner() {
   const searchParams = useSearchParams();
   const { user, openAuthModal } = useViralAuth();
 
+  const [verifyMode, setVerifyMode] = useState<"oauth" | "bio">("oauth");
   const [summary, setSummary] = useState<FeeSummary | null>(null);
   const [loading, setLoading] = useState(false);
   const [claiming, setClaiming] = useState(false);
   const [lastClaim, setLastClaim] = useState<CreatorClaimRecord | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  // Zero-card Bio Verification state (works for TikTok, Instagram, X, GitHub)
+  const [bioPlatform, setBioPlatform] = useState<Platform>("tiktok");
+  const [bioHandle, setBioHandle] = useState("");
+  const [bioWallet, setBioWallet] = useState("");
+  const [bioChallenge, setBioChallenge] = useState<{
+    verificationId: string;
+    code: string;
+  } | null>(null);
+  const [bioLoading, setBioLoading] = useState(false);
+  const [bioCopied, setBioCopied] = useState(false);
+  const [bioVerified, setBioVerified] = useState<BioVerifiedSession | null>(
+    null
+  );
+
   const queryHandle = searchParams.get("handle");
   const queryPlatform = (searchParams.get("platform") as Platform) || undefined;
-  const activeHandle = user?.handle || queryHandle || "";
+
+  useEffect(() => {
+    if (queryPlatform) setBioPlatform(queryPlatform);
+    if (queryHandle) setBioHandle(queryHandle);
+  }, [queryPlatform, queryHandle]);
+
+  const activeHandle =
+    bioVerified?.handle || user?.handle || queryHandle || "";
+  const activePlatform =
+    bioVerified?.platform || user?.platform || queryPlatform || "x";
+  const activeWallet = bioVerified?.walletAddress || user?.walletAddress || "";
+  const isVerified = Boolean(bioVerified || user);
 
   const fetchFees = useCallback(async (handle: string) => {
     if (!handle) {
@@ -69,8 +106,96 @@ function ClaimPortalInner() {
     void fetchFees(activeHandle);
   }, [activeHandle, fetchFees]);
 
+  const startBioVerification = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleaned = bioHandle.trim().replace(/^@/, "");
+    if (!cleaned) {
+      setError("Enter your handle first.");
+      return;
+    }
+    setBioLoading(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/verify-bio", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "start",
+          platform: bioPlatform,
+          handle: cleaned,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || "Could not generate verification code.");
+        return;
+      }
+      setBioChallenge({
+        verificationId: data.verificationId,
+        code: data.code,
+      });
+      void fetchFees(cleaned);
+    } catch {
+      setError("Network error generating bio code.");
+    } finally {
+      setBioLoading(false);
+    }
+  };
+
+  const checkBioVerification = async () => {
+    if (!bioChallenge) return;
+    if (!bioWallet.trim()) {
+      setError("Connect or paste your Solana wallet address for payout.");
+      return;
+    }
+    setBioLoading(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/verify-bio", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "check",
+          platform: bioPlatform,
+          handle: bioHandle.trim().replace(/^@/, ""),
+          verificationId: bioChallenge.verificationId,
+          walletAddress: bioWallet.trim(),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || "Verification code not found in bio yet.");
+        return;
+      }
+      setBioVerified({
+        verificationId: data.verificationId,
+        platform: data.platform,
+        handle: data.handle,
+        walletAddress: data.walletAddress,
+      });
+    } catch {
+      setError("Network error verifying bio.");
+    } finally {
+      setBioLoading(false);
+    }
+  };
+
+  const handleConnectSolanaWallet = async () => {
+    setError(null);
+    try {
+      const pubkey = await connectBrowserSolanaWallet();
+      setBioWallet(pubkey);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Could not connect Solana browser wallet."
+      );
+    }
+  };
+
   const handleOneClickPayout = async () => {
-    if (!user) {
+    if (!isVerified) {
       openAuthModal(queryPlatform || "x");
       return;
     }
@@ -81,10 +206,11 @@ function ClaimPortalInner() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          handle: user.handle,
-          platform: user.platform,
-          walletAddress: user.walletAddress,
-          privyUserId: user.isPrivy ? user.id : undefined,
+          handle: activeHandle,
+          platform: activePlatform,
+          walletAddress: activeWallet,
+          privyUserId: !bioVerified && user?.isPrivy ? user.id : undefined,
+          bioVerificationId: bioVerified?.verificationId,
         }),
       });
       const data = await res.json();
@@ -104,29 +230,16 @@ function ClaimPortalInner() {
   const socialButtons: {
     platform: Platform;
     label: string;
-    demoHandle: string;
   }[] = [
-    { platform: "x", label: "Sign in with X", demoHandle: "creator" },
-    {
-      platform: "github",
-      label: "Sign in with GitHub",
-      demoHandle: "dev-builder",
-    },
-    {
-      platform: "tiktok",
-      label: "Sign in with TikTok",
-      demoHandle: "culturewave",
-    },
-    {
-      platform: "instagram",
-      label: "Sign in with Instagram",
-      demoHandle: "trendingcreator",
-    },
+    { platform: "x", label: "Sign in with X" },
+    { platform: "github", label: "Sign in with GitHub" },
+    { platform: "tiktok", label: "Sign in with TikTok" },
+    { platform: "instagram", label: "Sign in with Instagram" },
   ];
 
   return (
     <section className="relative overflow-hidden py-12 sm:py-16">
-      {/* Concentric radar rings matching Image 2 */}
+      {/* Concentric radar rings */}
       <div className="pointer-events-none absolute inset-0 flex items-center justify-center overflow-hidden">
         <div className="w-[500px] h-[500px] rounded-full border border-[#1CF59F]/[0.09]" />
         <div className="absolute w-[840px] h-[840px] rounded-full border border-[#1CF59F]/[0.05]" />
@@ -144,11 +257,12 @@ function ClaimPortalInner() {
             <span className="text-[#1CF59F] mint-text-glow">NEEDED.</span>
           </h1>
           <p className="mt-2.5 text-sm sm:text-base text-slate-300">
-            Sign in with your handle. Claim your viral fees in one click.
+            Verify with your social account or 1-click bio code. Claim your
+            viral fees in SOL.
           </p>
         </div>
 
-        {/* Two-Panel Claim Flow — Exact Layout from Image 2 */}
+        {/* Two-Panel Claim Flow */}
         <div className="grid grid-cols-1 lg:grid-cols-11 gap-6 items-center">
           {/* Step 01: Verify Handle */}
           <div className="lg:col-span-5 viral-card rounded-2xl p-6 sm:p-7">
@@ -157,36 +271,218 @@ function ClaimPortalInner() {
                 01 • VERIFY HANDLE
               </span>
               <h2 className="mt-3 font-display text-xl font-bold text-white">
-                Sign in with your social account
+                Prove ownership of your handle
               </h2>
             </div>
 
-            <div className="space-y-3">
-              {socialButtons.map((btn) => {
-                const isActive = user?.platform === btn.platform;
-                return (
-                  <button
-                    key={btn.platform}
-                    type="button"
-                    onClick={() => openAuthModal(btn.platform)}
-                    className={`w-full py-3.5 px-4 rounded-xl border text-sm font-semibold flex items-center justify-center gap-3 transition cursor-pointer ${
-                      isActive
-                        ? "border-[#1CF59F] bg-[#1CF59F]/15 text-[#1CF59F]"
-                        : "border-white/15 bg-[#0A1216]/90 hover:border-[#1CF59F]/50 hover:bg-[#1CF59F]/[0.07] text-white"
-                    }`}
-                  >
-                    <PlatformIcon platform={btn.platform} className="w-4 h-4" />
-                    <span>{btn.label}</span>
-                    {isActive && <CheckCircle2 className="w-4 h-4 ml-auto" />}
-                  </button>
-                );
-              })}
+            {/* Method Toggle: Social OAuth vs Zero-Card Bio Code */}
+            <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-[#070D11] border border-white/10 mb-5 text-xs font-semibold">
+              <button
+                type="button"
+                onClick={() => {
+                  setVerifyMode("oauth");
+                  setError(null);
+                }}
+                className={`py-2 rounded-lg transition cursor-pointer ${
+                  verifyMode === "oauth"
+                    ? "bg-[#1CF59F]/15 text-[#1CF59F] border border-[#1CF59F]/40"
+                    : "text-slate-400 hover:text-white"
+                }`}
+              >
+                Social Sign In
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setVerifyMode("bio");
+                  setError(null);
+                }}
+                className={`py-2 rounded-lg transition cursor-pointer ${
+                  verifyMode === "bio"
+                    ? "bg-[#1CF59F]/15 text-[#1CF59F] border border-[#1CF59F]/40"
+                    : "text-slate-400 hover:text-white"
+                }`}
+              >
+                Bio Code (Free)
+              </button>
             </div>
 
-            <div className="mt-5 pt-4 border-t border-white/[0.08] text-[11px] text-slate-400 text-center">
-              Verified ownership locks your canonical fees. Powered by Privy
-              OAuth + embedded Solana wallets.
-            </div>
+            {verifyMode === "oauth" ? (
+              <div className="space-y-3">
+                {socialButtons.map((btn) => {
+                  const isActive = user?.platform === btn.platform;
+                  return (
+                    <button
+                      key={btn.platform}
+                      type="button"
+                      onClick={() => openAuthModal(btn.platform)}
+                      className={`w-full py-3.5 px-4 rounded-xl border text-sm font-semibold flex items-center justify-center gap-3 transition cursor-pointer ${
+                        isActive
+                          ? "border-[#1CF59F] bg-[#1CF59F]/15 text-[#1CF59F]"
+                          : "border-white/15 bg-[#0A1216]/90 hover:border-[#1CF59F]/50 hover:bg-[#1CF59F]/[0.07] text-white"
+                      }`}
+                    >
+                      <PlatformIcon
+                        platform={btn.platform}
+                        className="w-4 h-4"
+                      />
+                      <span>{btn.label}</span>
+                      {isActive && <CheckCircle2 className="w-4 h-4 ml-auto" />}
+                    </button>
+                  );
+                })}
+                <div className="pt-3 border-t border-white/[0.08] text-[11px] text-slate-400 text-center">
+                  Prefer not to use OAuth? Switch to{" "}
+                  <button
+                    type="button"
+                    onClick={() => setVerifyMode("bio")}
+                    className="text-[#1CF59F] hover:underline font-semibold cursor-pointer"
+                  >
+                    Bio Code verification
+                  </button>{" "}
+                  for any TikTok, Instagram, X, or GitHub account.
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {/* Platform Picker */}
+                <div className="grid grid-cols-4 gap-2">
+                  {(["tiktok", "instagram", "x", "github"] as Platform[]).map(
+                    (p) => (
+                      <button
+                        key={p}
+                        type="button"
+                        onClick={() => {
+                          setBioPlatform(p);
+                          setBioChallenge(null);
+                          setBioVerified(null);
+                        }}
+                        className={`flex flex-col items-center justify-center gap-1 py-2 rounded-xl border text-[11px] font-semibold transition cursor-pointer ${
+                          bioPlatform === p
+                            ? "border-[#1CF59F] bg-[#1CF59F]/15 text-[#1CF59F]"
+                            : "border-white/10 bg-[#0A1216] text-slate-300 hover:border-white/25"
+                        }`}
+                      >
+                        <PlatformIcon platform={p} className="w-4 h-4" />
+                        <span className="capitalize">
+                          {p === "x" ? "X" : p}
+                        </span>
+                      </button>
+                    )
+                  )}
+                </div>
+
+                <form onSubmit={startBioVerification} className="space-y-3">
+                  <div>
+                    <label className="block text-[11px] uppercase tracking-wider text-slate-400 mb-1">
+                      Your {bioPlatform.toUpperCase()} Handle
+                    </label>
+                    <div className="flex gap-2">
+                      <input
+                        type="text"
+                        value={bioHandle}
+                        onChange={(e) => setBioHandle(e.target.value)}
+                        placeholder={
+                          bioPlatform === "github"
+                            ? "dev-builder"
+                            : "@yourhandle"
+                        }
+                        className="flex-1 rounded-xl bg-[#070D11] border border-white/15 px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-[#1CF59F]"
+                      />
+                      <button
+                        type="submit"
+                        disabled={bioLoading}
+                        className="px-4 py-2.5 rounded-xl bg-[#1CF59F]/15 hover:bg-[#1CF59F]/25 border border-[#1CF59F]/45 text-xs font-bold text-[#1CF59F] transition cursor-pointer shrink-0"
+                      >
+                        {bioLoading ? (
+                          <Loader2 className="w-4 h-4 animate-spin" />
+                        ) : (
+                          "Get Code"
+                        )}
+                      </button>
+                    </div>
+                  </div>
+                </form>
+
+                {bioChallenge && (
+                  <div className="rounded-xl bg-[#071112] border border-[#1CF59F]/35 p-3.5 space-y-3">
+                    <div className="text-xs text-slate-300">
+                      1. Temporarily paste this code into your{" "}
+                      <strong className="text-white uppercase">
+                        {bioPlatform}
+                      </strong>{" "}
+                      bio:
+                    </div>
+                    <div className="flex items-center justify-between gap-2 rounded-lg bg-[#04080A] border border-white/10 px-3 py-2">
+                      <code className="font-mono font-bold text-sm text-[#1CF59F]">
+                        {bioChallenge.code}
+                      </code>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void navigator.clipboard?.writeText(
+                            bioChallenge.code
+                          );
+                          setBioCopied(true);
+                          setTimeout(() => setBioCopied(false), 1500);
+                        }}
+                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-300 hover:text-[#1CF59F] cursor-pointer"
+                      >
+                        {bioCopied ? (
+                          <>
+                            <Check className="w-3.5 h-3.5 text-[#1CF59F]" />{" "}
+                            Copied
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="w-3.5 h-3.5" /> Copy
+                          </>
+                        )}
+                      </button>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between text-[11px] text-slate-400">
+                        <span>2. Your Solana Payout Wallet</span>
+                        <button
+                          type="button"
+                          onClick={() => void handleConnectSolanaWallet()}
+                          className="text-[#1CF59F] hover:underline font-semibold cursor-pointer"
+                        >
+                          Connect Phantom
+                        </button>
+                      </div>
+                      <input
+                        type="text"
+                        value={bioWallet}
+                        onChange={(e) => setBioWallet(e.target.value)}
+                        placeholder="Paste Solana address or connect Phantom..."
+                        className="w-full rounded-lg bg-[#04080A] border border-white/10 px-3 py-2 font-mono text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-[#1CF59F]"
+                      />
+                    </div>
+
+                    <button
+                      type="button"
+                      disabled={bioLoading}
+                      onClick={() => void checkBioVerification()}
+                      className="w-full py-2.5 rounded-xl bg-[#1CF59F] hover:bg-[#34FFAE] text-[#05120C] font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 transition cursor-pointer"
+                    >
+                      {bioLoading ? (
+                        <>
+                          <Loader2 className="w-4 h-4 animate-spin" />
+                          Checking Public Bio...
+                        </>
+                      ) : (
+                        <>
+                          <ShieldCheck className="w-4 h-4" />
+                          Verify Bio &amp; Unlock Payout
+                        </>
+                      )}
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
 
           {/* Center Glowing Arrow */}
@@ -210,11 +506,13 @@ function ClaimPortalInner() {
             <div className="rounded-2xl bg-[#071112]/90 border border-[#1CF59F]/40 p-6 text-center shadow-[inset_0_0_32px_rgba(28,245,159,0.08)]">
               <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#1CF59F]/12 border border-[#1CF59F]/35 text-xs font-semibold text-[#1CF59F]">
                 <CheckCircle2 className="w-3.5 h-3.5" />
-                {user
+                {bioVerified
+                  ? `Bio Verified • @${bioVerified.handle}`
+                  : user
                   ? `Verified Author • ${user.displayName}`
                   : activeHandle
                   ? `Checking @${activeHandle}`
-                  : "Sign in to view your unclaimed fees"}
+                  : "Verify handle to view unclaimed fees"}
               </div>
 
               {loading ? (
@@ -227,7 +525,8 @@ function ClaimPortalInner() {
                     + {(summary?.unclaimedSol ?? 0).toFixed(2)} SOL
                   </div>
                   <div className="mt-1 font-mono text-sm text-slate-400">
-                    (${(summary?.unclaimedUsd ?? 0).toLocaleString("en-US", {
+                    ($
+                    {(summary?.unclaimedUsd ?? 0).toLocaleString("en-US", {
                       minimumFractionDigits: 2,
                       maximumFractionDigits: 2,
                     })}
@@ -240,7 +539,7 @@ function ClaimPortalInner() {
                 type="button"
                 disabled={
                   claiming ||
-                  (Boolean(user) && (summary?.unclaimedSol ?? 0) <= 0)
+                  (isVerified && (summary?.unclaimedSol ?? 0) <= 0)
                 }
                 onClick={() => void handleOneClickPayout()}
                 className="mt-6 w-full py-3.5 rounded-xl bg-[#1CF59F] hover:bg-[#34FFAE] disabled:opacity-50 text-[#05120C] font-extrabold text-sm uppercase tracking-wider flex items-center justify-center gap-2 mint-glow transition cursor-pointer"
@@ -250,7 +549,7 @@ function ClaimPortalInner() {
                     <Loader2 className="w-4 h-4 animate-spin" />
                     Sending SOL Payout...
                   </>
-                ) : !user ? (
+                ) : !isVerified ? (
                   <>
                     <Sparkles className="w-4 h-4" />
                     Verify Handle to Claim
@@ -264,7 +563,9 @@ function ClaimPortalInner() {
               </button>
 
               {error && (
-                <p className="mt-3 text-xs text-red-300">{error}</p>
+                <p className="mt-3 text-xs text-red-300 leading-relaxed">
+                  {error}
+                </p>
               )}
 
               {lastClaim && (
@@ -284,11 +585,11 @@ function ClaimPortalInner() {
             <div className="mt-4 flex items-center justify-between text-[11px] text-slate-400">
               <span className="inline-flex items-center gap-1.5">
                 <Wallet className="w-3.5 h-3.5 text-[#1CF59F]" />
-                {user
-                  ? `Wallet: ${user.walletAddress.slice(
+                {activeWallet
+                  ? `Wallet: ${activeWallet.slice(
                       0,
                       6
-                    )}...${user.walletAddress.slice(-6)}`
+                    )}...${activeWallet.slice(-6)}`
                   : "Funds sent instantly to your connected wallet."}
               </span>
               {summary && summary.claimedSol > 0 && (

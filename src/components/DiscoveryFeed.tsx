@@ -269,7 +269,16 @@ export function DiscoveryFeed({ refreshKey = 0 }: { refreshKey?: number }) {
                           : ""}
                       </span>
                       <div className="-mt-4 -mr-1">
-                        <ViralCoinOrb size="sm" />
+                        {token.imageUrl ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            src={token.imageUrl}
+                            alt={token.name}
+                            className="w-11 h-11 rounded-full object-cover border border-[#1CF59F]/50 shadow-[0_0_16px_rgba(28,245,159,0.3)]"
+                          />
+                        ) : (
+                          <ViralCoinOrb size="sm" />
+                        )}
                       </div>
                     </div>
                   </div>

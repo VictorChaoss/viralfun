@@ -6,6 +6,7 @@ import Link from "next/link";
 import {
   ArrowRight,
   CheckCircle2,
+  ImagePlus,
   Link2,
   Loader2,
   Lock,
@@ -64,6 +65,8 @@ export function HeroLaunchpad({
   // Launch form fields
   const [tokenName, setTokenName] = useState("");
   const [tokenTicker, setTokenTicker] = useState("");
+  const [tokenImageUrl, setTokenImageUrl] = useState("");
+  const [uploadingImage, setUploadingImage] = useState(false);
   const [initialBuySol, setInitialBuySol] = useState("0.5");
   const [launching, setLaunching] = useState(false);
   const [meteoraStatus, setMeteoraStatus] = useState<{
@@ -110,11 +113,37 @@ export function HeroLaunchpad({
       } else {
         setTokenName(data.info.suggestedName);
         setTokenTicker(data.info.suggestedTicker);
+        setTokenImageUrl(data.info.imageUrl || "");
       }
     } catch {
       setParseError("Network error while checking canonical URL lock.");
     } finally {
       setParsing(false);
+    }
+  };
+
+  const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingImage(true);
+    setParseError(null);
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      const res = await fetch("/api/upload-image", {
+        method: "POST",
+        body: fd,
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setParseError(data.error || "Image upload failed.");
+        return;
+      }
+      setTokenImageUrl(data.imageUrl);
+    } catch {
+      setParseError("Network error uploading custom coin image.");
+    } finally {
+      setUploadingImage(false);
     }
   };
 
@@ -170,6 +199,7 @@ export function HeroLaunchpad({
           description: parsedInfo.description,
           initialBuySol: parseFloat(initialBuySol) || 0,
           launchedBy: user?.displayName || "FirstMover...1of1",
+          imageUrl: tokenImageUrl || undefined,
           mintAddress,
           poolAddress,
           onChain,
@@ -362,6 +392,55 @@ export function HeroLaunchpad({
                   <span className="text-[11px] font-mono text-[#1CF59F] bg-[#071410] border border-[#1CF59F]/30 px-2.5 py-1 rounded-lg">
                     Fees → {parsedInfo.creatorDisplay}
                   </span>
+                </div>
+
+                {/* Coin Photo Preview & Custom Upload */}
+                <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4 p-3 rounded-xl bg-[#070D11]/90 border border-white/10">
+                  <div className="w-14 h-14 rounded-xl overflow-hidden border border-[#1CF59F]/35 bg-[#0A1418] flex items-center justify-center shrink-0">
+                    {tokenImageUrl ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={tokenImageUrl}
+                        alt={tokenName || "Coin preview"}
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <ViralCoinOrb size="sm" />
+                    )}
+                  </div>
+                  <div className="flex-1 min-w-0 space-y-1.5 w-full">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-[11px] uppercase tracking-wider text-slate-400">
+                        Coin Photo (Auto-fetched or Custom Upload)
+                      </span>
+                      <label className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#1CF59F]/15 hover:bg-[#1CF59F]/25 border border-[#1CF59F]/40 text-[11px] font-semibold text-[#1CF59F] transition cursor-pointer">
+                        {uploadingImage ? (
+                          <>
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            Uploading...
+                          </>
+                        ) : (
+                          <>
+                            <ImagePlus className="w-3.5 h-3.5" />
+                            Upload Image
+                          </>
+                        )}
+                        <input
+                          type="file"
+                          accept="image/png,image/jpeg,image/webp,image/gif"
+                          onChange={(e) => void handleImageUpload(e)}
+                          className="hidden"
+                        />
+                      </label>
+                    </div>
+                    <input
+                      type="url"
+                      value={tokenImageUrl}
+                      onChange={(e) => setTokenImageUrl(e.target.value)}
+                      placeholder="Auto-filled from link, or upload / paste custom image URL..."
+                      className="w-full rounded-lg bg-[#04080A] border border-white/10 px-2.5 py-1.5 text-xs text-slate-200 placeholder:text-slate-500 focus:outline-none focus:border-[#1CF59F]"
+                    />
+                  </div>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">

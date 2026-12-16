@@ -32,9 +32,11 @@ export async function POST(req: Request) {
             description?: string;
             stargazers_count?: number;
             forks_count?: number;
+            owner?: { avatar_url?: string };
           };
           if (repo.full_name) info.title = repo.full_name;
           if (repo.description) info.description = repo.description;
+          if (repo.owner?.avatar_url) info.imageUrl = repo.owner.avatar_url;
           if (typeof repo.stargazers_count === "number") {
             info.stats.stars = `${formatCompact(repo.stargazers_count)} stars`;
             info.stats.viralVelocity = Math.min(
@@ -68,7 +70,11 @@ export async function POST(req: Request) {
             title?: string;
             author_name?: string;
             author_unique_id?: string;
+            thumbnail_url?: string;
           };
+          if (oembed.thumbnail_url) {
+            info.imageUrl = oembed.thumbnail_url;
+          }
           if (oembed.title) {
             info.title = oembed.title.slice(0, 120);
             info.description = oembed.title.slice(0, 220);

@@ -44,6 +44,7 @@ interface DbTokenRow {
   canonical_url: string;
   url_hash: string;
   mint_address: string;
+  image_url: string | null;
   pool_address: string | null;
   on_chain: boolean;
   cluster: "devnet" | "mainnet-beta" | "simulated";
@@ -107,6 +108,7 @@ function mapTokenRow(row: DbTokenRow): ViralToken {
     canonicalUrl: row.canonical_url,
     urlHash: row.url_hash,
     mintAddress: row.mint_address,
+    imageUrl: row.image_url ?? undefined,
     poolAddress: row.pool_address ?? undefined,
     onChain: Boolean(row.on_chain),
     cluster: row.cluster || "devnet",
@@ -146,6 +148,7 @@ function toDbTokenRow(token: ViralToken): DbTokenRow {
     canonical_url: token.canonicalUrl,
     url_hash: token.urlHash,
     mint_address: token.mintAddress,
+    image_url: token.imageUrl ?? null,
     pool_address: token.poolAddress ?? null,
     on_chain: Boolean(token.onChain),
     cluster: token.cluster ?? "devnet",
@@ -385,6 +388,7 @@ export async function createCanonicalToken(input: {
   stats: ViralToken["stats"];
   initialBuySol?: number;
   launchedBy?: string;
+  imageUrl?: string;
   mintAddress?: string;
   poolAddress?: string;
   onChain?: boolean;
@@ -465,6 +469,7 @@ export async function createCanonicalToken(input: {
     canonicalUrl: input.canonicalUrl,
     urlHash: input.urlHash,
     mintAddress,
+    imageUrl: input.imageUrl,
     poolAddress: input.poolAddress,
     onChain: Boolean(input.onChain),
     cluster: input.cluster || "devnet",

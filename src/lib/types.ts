@@ -21,6 +21,7 @@ export interface CanonicalUrlInfo {
     viralVelocity: number; // 0-100
   };
   avatarInitials: string;
+  imageUrl?: string;
 }
 
 export interface PricePoint {
@@ -51,6 +52,7 @@ export interface ViralToken {
   canonicalUrl: string;
   urlHash: string;
   mintAddress: string;
+  imageUrl?: string;
   poolAddress?: string;
   onChain?: boolean;
   cluster?: "devnet" | "mainnet-beta" | "simulated";

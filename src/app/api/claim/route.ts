@@ -24,6 +24,7 @@ export async function POST(req: Request) {
       platform?: Platform;
       walletAddress?: string;
       privyUserId?: string;
+      bioVerificationId?: string;
     };
     if (!body.handle || !body.walletAddress) {
       return NextResponse.json(
@@ -32,8 +33,44 @@ export async function POST(req: Request) {
       );
     }
 
-    // If the user signed in via Privy, verify social handle ownership server-side
-    if (body.privyUserId && body.privyUserId.startsWith("did:privy:")) {
+    // 1. Verify via Bio Verification Code (zero-card flow for TikTok/Instagram/X/GitHub)
+    if (body.bioVerificationId) {
+      const sbUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
+      const sbKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+      if (sbUrl && sbKey) {
+        const res = await fetch(
+          `${sbUrl}/rest/v1/creator_verifications?id=eq.${encodeURIComponent(
+            body.bioVerificationId
+          )}&select=*&limit=1`,
+          {
+            headers: {
+              apikey: sbKey,
+              Authorization: `Bearer ${sbKey}`,
+            },
+            cache: "no-store",
+          }
+        );
+        const rows = res.ok
+          ? ((await res.json()) as {
+              verified: boolean;
+              creator_handle: string;
+            }[])
+          : [];
+        const match = rows[0];
+        if (
+          !match ||
+          !match.verified ||
+          match.creator_handle.toLowerCase() !==
+            body.handle.toLowerCase().replace(/^@/, "")
+        ) {
+          return NextResponse.json(
+            { error: "Bio verification not completed for this handle." },
+            { status: 403 }
+          );
+        }
+      }
+    } else if (body.privyUserId && body.privyUserId.startsWith("did:privy:")) {
+      // 2. Verify via Privy OAuth server-side
       const check = await verifyPrivySocialHandle({
         privyUserId: body.privyUserId,
         platform: body.platform || "x",

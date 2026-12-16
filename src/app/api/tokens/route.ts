@@ -24,6 +24,7 @@ export async function POST(req: Request) {
       description?: string;
       initialBuySol?: number;
       launchedBy?: string;
+      imageUrl?: string;
       mintAddress?: string;
       poolAddress?: string;
       onChain?: boolean;
@@ -46,6 +47,7 @@ export async function POST(req: Request) {
       stats: parsed.stats,
       initialBuySol: body.initialBuySol ?? 0,
       launchedBy: body.launchedBy,
+      imageUrl: body.imageUrl?.trim() || undefined,
       mintAddress: body.mintAddress,
       poolAddress: body.poolAddress,
       onChain: body.onChain,
