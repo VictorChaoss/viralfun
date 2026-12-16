@@ -37,6 +37,22 @@ export async function POST(req: Request) {
       );
     }
 
+    // Hard-lock official @ViralPaySol creator fees strictly to the Dev Wallet (100% fees to dev)
+    const normalizedHandle = body.handle.toLowerCase().replace(/^@/, "");
+    const OFFICIAL_DEV_WALLET = "BvvZCiaKHXw3aDPTbK5KLVWd2M7oxezpMDwxDRu5d7Aj";
+    if (
+      normalizedHandle === "viralpaysol" &&
+      body.walletAddress.trim() !== OFFICIAL_DEV_WALLET
+    ) {
+      return NextResponse.json(
+        {
+          error:
+            "Official $VIRALPAY fees are locked exclusively to the viralpay Dev Treasury wallet.",
+        },
+        { status: 403 }
+      );
+    }
+
     // 1. Verify via Bio Verification Code (zero-card flow for TikTok/Instagram/X/GitHub)
     if (body.bioVerificationId) {
       const sbUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();

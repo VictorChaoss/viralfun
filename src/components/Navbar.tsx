@@ -55,6 +55,17 @@ export function Navbar() {
         </nav>
 
         <div className="flex items-center gap-2.5">
+          <a
+            href="https://x.com/ViralPaySol"
+            target="_blank"
+            rel="noreferrer"
+            aria-label="viralpay on X (@ViralPaySol)"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-white/10 bg-white/[0.04] hover:border-[#1CF59F]/40 hover:bg-[#1CF59F]/10 text-slate-200 hover:text-[#1CF59F] text-xs font-semibold transition"
+          >
+            <PlatformIcon platform="x" className="w-3.5 h-3.5" />
+            <span className="hidden lg:inline">@ViralPaySol</span>
+          </a>
+
           <Link
             href="/claim"
             className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-[#1CF59F]/30 bg-[#1CF59F]/10 hover:bg-[#1CF59F]/20 text-[#1CF59F] text-xs font-semibold transition"
@@ -108,6 +119,14 @@ export function Navbar() {
         <Link href="/claim" className="text-slate-300 hover:text-[#1CF59F] py-1">
           Claim Fees
         </Link>
+        <a
+          href="https://x.com/ViralPaySol"
+          target="_blank"
+          rel="noreferrer"
+          className="text-slate-300 hover:text-[#1CF59F] inline-flex items-center gap-1 py-1"
+        >
+          <PlatformIcon platform="x" className="w-3 h-3" /> @ViralPaySol
+        </a>
       </div>
     </header>
   );
