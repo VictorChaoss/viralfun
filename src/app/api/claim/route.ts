@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
 import { claimCreatorFees, getCreatorFeeSummary } from "@/lib/store";
 import { verifyPrivySocialHandle } from "@/lib/privy-server";
+import {
+  executeOnChainCreatorFeePayout,
+  isMeteoraDbcEnabled,
+} from "@/lib/solana/meteora-dbc";
 import type { Platform } from "@/lib/types";
 
 export async function GET(req: Request) {
@@ -86,10 +90,40 @@ export async function POST(req: Request) {
       }
     }
 
+    // Execute real on-chain Meteora DBC creator fee claims for any on-chain pools
+    let onChainTxSignature: string | undefined;
+    if (isMeteoraDbcEnabled()) {
+      const preSummary = await getCreatorFeeSummary(body.handle);
+      const onChainPools = preSummary.tokens.filter(
+        (t) => t.onChain && t.poolAddress && t.unclaimedCreatorFeesSol > 0
+      );
+      for (const token of onChainPools) {
+        if (!token.poolAddress) continue;
+        try {
+          const payout = await executeOnChainCreatorFeePayout({
+            poolAddress: token.poolAddress,
+            receiverPubkey: body.walletAddress,
+          });
+          onChainTxSignature = payout.txSignature;
+        } catch (err) {
+          const msg =
+            err instanceof Error ? err.message : "On-chain fee claim failed";
+          // If the on-chain vault has 0 fees yet, continue gracefully; otherwise surface error
+          if (!msg.toLowerCase().includes("insufficient") && !msg.toLowerCase().includes("zero")) {
+            return NextResponse.json(
+              { error: `Solana payout error: ${msg}` },
+              { status: 400 }
+            );
+          }
+        }
+      }
+    }
+
     const result = await claimCreatorFees({
       handle: body.handle,
       platform: body.platform || "x",
       walletAddress: body.walletAddress,
+      txSignature: onChainTxSignature,
     });
     return NextResponse.json(result);
   } catch (err) {

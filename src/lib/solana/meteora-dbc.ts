@@ -4,6 +4,7 @@ import {
   LAMPORTS_PER_SOL,
   PublicKey,
   Transaction,
+  sendAndConfirmTransaction,
 } from "@solana/web3.js";
 import { NATIVE_MINT } from "@solana/spl-token";
 import BN from "bn.js";
@@ -353,6 +354,44 @@ export async function buildDevnetClaimFeesTransaction(params: {
     blockhash,
     lastValidBlockHeight,
   };
+}
+
+/**
+ * Executes a real on-chain Meteora DBC creator fee payout directly to the verified
+ * creator's Solana wallet, signed & gas-sponsored by viralpay's creator authority.
+ */
+export async function executeOnChainCreatorFeePayout(params: {
+  poolAddress: string;
+  receiverPubkey: string;
+}): Promise<{ txSignature: string }> {
+  const authority = getCreatorAuthorityKeypair();
+  if (!authority) {
+    throw new Error(
+      "VIRAL_CREATOR_AUTHORITY_SECRET is not configured on the server."
+    );
+  }
+  const connection = getSolanaConnection();
+  const client = getDbcClient(connection);
+  const pool = new PublicKey(params.poolAddress);
+  const receiver = new PublicKey(params.receiverPubkey);
+
+  const tx = await client.creator.claimCreatorTradingFeeToReceiver({
+    creator: authority.publicKey,
+    payer: authority.publicKey,
+    pool,
+    receiver,
+    maxBaseAmount: new BN(0),
+    maxQuoteAmount: U64_MAX,
+  });
+
+  const txSignature = await sendAndConfirmTransaction(
+    connection,
+    tx,
+    [authority],
+    { commitment: "confirmed" }
+  );
+
+  return { txSignature };
 }
 
 export function getExplorerUrl(
