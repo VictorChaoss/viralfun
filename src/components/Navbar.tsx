@@ -13,6 +13,7 @@ export function Navbar() {
   const navItems = [
     { href: "/#discover", label: "Discover", match: "/" },
     { href: "/#launch", label: "Launch 1-of-1", match: "#launch" },
+    { href: "/#viral-token", label: "$VIRAL", match: "#viral-token" },
     { href: "/claim", label: "Claim Fees", match: "/claim" },
     { href: "/#how-it-works", label: "How It Works", match: "#how-it-works" },
   ];

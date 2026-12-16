@@ -20,6 +20,7 @@ import {
   SolanaLiveBadge,
   ViralCoinOrb,
 } from "./Brand";
+import { MainCoinCaPill } from "./MainCoinSection";
 import { useViralAuth } from "./AuthProvider";
 import {
   connectBrowserSolanaWallet,
@@ -206,12 +207,16 @@ export function HeroLaunchpad({
       <div className="relative max-w-7xl mx-auto px-4 sm:px-6">
         {/* Top Hero Copy */}
         <div className="flex flex-col items-center text-center max-w-4xl mx-auto">
-          <div className="flex items-center gap-2.5 mb-5">
+          <div className="flex flex-wrap items-center justify-center gap-2.5 mb-4">
             <NowLiveBadge solid />
             <span className="text-xs sm:text-sm font-medium text-slate-300">
               Spot it early <span className="text-[#1CF59F]">→</span> Mint the
               1-of-1
             </span>
+          </div>
+
+          <div className="mb-5">
+            <MainCoinCaPill />
           </div>
 
           <h1 className="font-display text-4xl sm:text-6xl lg:text-[68px] font-bold tracking-tight leading-[1.03] text-white uppercase">
