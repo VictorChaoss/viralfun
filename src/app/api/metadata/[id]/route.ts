@@ -17,7 +17,7 @@ export async function GET(
         name: "viralpay 1-of-1 Token",
         symbol: "VPAY",
         description: "Canonical 1-of-1 viral link token launched on viralpay via Meteora DBC.",
-        external_url: "https://viralpay-launchpad.netlify.app",
+        external_url: "https://viralpay.fun",
       },
       { status: 200 }
     );

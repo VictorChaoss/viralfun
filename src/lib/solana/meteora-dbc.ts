@@ -25,8 +25,15 @@ import {
   type ConfigParameters,
 } from "@meteora-ag/dynamic-bonding-curve-sdk";
 
-export const SOLANA_RPC_URL =
-  process.env.NEXT_PUBLIC_SOLANA_RPC_URL || "https://api.devnet.solana.com";
+export function getSolanaRpcUrl(): string {
+  return (
+    process.env.SOLANA_RPC_URL?.trim() ||
+    process.env.NEXT_PUBLIC_SOLANA_RPC_URL?.trim() ||
+    "https://devnet.rpcpool.com"
+  );
+}
+
+export const SOLANA_RPC_URL = getSolanaRpcUrl();
 
 export const SOLANA_CLUSTER = (process.env.NEXT_PUBLIC_SOLANA_CLUSTER ||
   "devnet") as "devnet" | "mainnet-beta";
@@ -34,7 +41,7 @@ export const SOLANA_CLUSTER = (process.env.NEXT_PUBLIC_SOLANA_CLUSTER ||
 export const METEORA_DBC_PROGRAM_ID = DYNAMIC_BONDING_CURVE_PROGRAM_ID.toBase58();
 
 export function getSolanaConnection(): Connection {
-  return new Connection(SOLANA_RPC_URL, "confirmed");
+  return new Connection(getSolanaRpcUrl(), "confirmed");
 }
 
 export function getDbcClient(connection?: Connection): DynamicBondingCurveClient {

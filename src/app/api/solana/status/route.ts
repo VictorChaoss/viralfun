@@ -2,9 +2,9 @@ import { NextResponse } from "next/server";
 import {
   METEORA_DBC_PROGRAM_ID,
   SOLANA_CLUSTER,
-  SOLANA_RPC_URL,
   getCreatorAuthorityKeypair,
   getMeteoraConfigPubkey,
+  getSolanaRpcUrl,
   isMeteoraDbcEnabled,
 } from "@/lib/solana/meteora-dbc";
 
@@ -14,7 +14,7 @@ export async function GET() {
 
   return NextResponse.json({
     cluster: SOLANA_CLUSTER,
-    rpcUrl: SOLANA_RPC_URL,
+    rpcUrl: getSolanaRpcUrl(),
     programId: METEORA_DBC_PROGRAM_ID,
     meteoraEnabled: isMeteoraDbcEnabled(),
     configPubkey: configPubkey?.toBase58() ?? null,
