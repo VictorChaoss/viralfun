@@ -1,6 +1,8 @@
 node_modules
 .next
+.open-next
 .netlify
+.wrangler
 out
 .env.local
 data/db.json
