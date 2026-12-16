@@ -6,5 +6,6 @@ out
 data/db.json
 data/devnet-authority.json
 *.tiff
+Name Change /
 *.tsbuildinfo
 .DS_Store

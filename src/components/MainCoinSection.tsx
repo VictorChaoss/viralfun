@@ -16,7 +16,7 @@ import { SolanaLiveBadge, ViralCoinOrb } from "./Brand";
 const MAIN_COIN_CA =
   process.env.NEXT_PUBLIC_MAIN_COIN_CA?.trim() || "";
 const MAIN_COIN_TICKER =
-  process.env.NEXT_PUBLIC_MAIN_COIN_TICKER?.trim() || "VIRAL";
+  process.env.NEXT_PUBLIC_MAIN_COIN_TICKER?.trim() || "VIRALPAY";
 
 export function MainCoinCaPill() {
   const [copied, setCopied] = useState(false);
@@ -114,7 +114,7 @@ export function MainCoinSection() {
 
             <p className="text-sm sm:text-base text-slate-300 leading-relaxed max-w-2xl">
               <strong className="text-white">${MAIN_COIN_TICKER}</strong> is the
-              native ecosystem token behind <strong className="text-white">viral.fun</strong>.
+              native ecosystem token behind <strong className="text-white">viralpay</strong>.
               Every time a viral X post, GitHub repo, TikTok, or Instagram reel
               is tokenized 1-of-1 on our launchpad, trading fees stream
               automatically to the original creator while the protocol fee share
@@ -211,7 +211,7 @@ export function MainCoinSection() {
                   </h3>
                   <p className="mt-0.5 text-xs text-slate-400">
                     80% of trading fees stream straight to the original viral
-                    creator; 20% fuels the viral.fun treasury &amp; ${MAIN_COIN_TICKER}{" "}
+                    creator; 20% fuels the viralpay treasury &amp; ${MAIN_COIN_TICKER}{" "}
                     ecosystem.
                   </p>
                 </div>
@@ -242,7 +242,7 @@ export function MainCoinSection() {
                   </h3>
                   <p className="mt-0.5 text-xs text-slate-400">
                     As more tweets, open-source GitHub repos, and viral videos
-                    launch 1-of-1 on viral.fun, ${MAIN_COIN_TICKER} captures the
+                    launch 1-of-1 on viralpay, ${MAIN_COIN_TICKER} captures the
                     momentum of the entire platform.
                   </p>
                 </div>

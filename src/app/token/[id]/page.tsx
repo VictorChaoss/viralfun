@@ -221,7 +221,7 @@ export default function TokenDetailPage() {
           href="/"
           className="mt-4 inline-flex items-center gap-2 text-sm text-[#1CF59F] hover:underline"
         >
-          <ArrowLeft className="w-4 h-4" /> Back to viral.fun
+          <ArrowLeft className="w-4 h-4" /> Back to viralpay
         </Link>
       </div>
     );

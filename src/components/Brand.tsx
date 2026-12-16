@@ -38,7 +38,7 @@ export function ViralLogo({
           className={`font-display font-bold tracking-tight leading-none ${textSize}`}
         >
           <span className="text-white">viral</span>
-          <span className="text-[#1CF59F]">.fun</span>
+          <span className="text-[#1CF59F]">pay</span>
         </span>
       )}
     </span>

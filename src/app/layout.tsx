@@ -6,9 +6,9 @@ import { SolanaLiveBadge, ViralLogo } from "@/components/Brand";
 import Link from "next/link";
 
 export const metadata: Metadata = {
-  title: "viral.fun — Spot It Early. Own The Moment.",
+  title: "viralpay — Own the Moment. Pay the Creator. Zero Vamps.",
   description:
-    "The 1-of-1 canonical viral-link token launchpad on Solana. Paste any X, GitHub, TikTok, or Instagram link. Zero vamps. Creator fees stream straight to the source.",
+    "The 1-of-1 canonical viral-link token launchpad on Solana. Paste any X, GitHub, TikTok, or Instagram link. 1 Post = 1 Coin. Zero vamps. Creator fees stream straight to the source.",
 };
 
 export default function RootLayout({
@@ -40,7 +40,7 @@ export default function RootLayout({
                 <div className="flex flex-col sm:flex-row items-center gap-4">
                   <ViralLogo size="sm" />
                   <span className="text-xs text-slate-400">
-                    One post. One coin. Creators get paid.
+                    Own the moment. Pay the creator. Zero vamps.
                   </span>
                 </div>
                 <div className="flex items-center gap-5 text-xs text-slate-400">

@@ -1,7 +1,7 @@
-# viral.fun — 1-of-1 Canonical Viral Link Launchpad on Solana
+# viralpay — Own the Moment. Pay the Creator. Zero Vamps.
 
-**Spot it early. Own the moment.**  
-Paste any viral **X (Twitter), GitHub repo, TikTok, or Instagram** link to mint the single canonical 1-of-1 token on Solana. Zero vamps. Automated creator fees stream straight to the verified original author.
+**Own the moment. Pay the creator. Zero vamps.**  
+Paste any viral **X (Twitter), GitHub repo, TikTok, or Instagram** link to mint the single canonical 1-of-1 token on Solana. 1 Post = 1 Coin. Zero vamps. Automated creator fees stream straight to the verified original author.
 
 ## Features
 

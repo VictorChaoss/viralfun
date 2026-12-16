@@ -369,7 +369,7 @@ export function ShowcaseSections() {
             <div className="mt-6 rounded-2xl bg-[#070E11]/95 border border-[#1CF59F]/35 p-5 shadow-[0_0_32px_rgba(28,245,159,0.14)]">
               <div className="flex items-center justify-between text-xs text-slate-400 mb-2">
                 <span className="font-semibold text-white">
-                  viral.fun • Payout Ready
+                  viralpay • Payout Ready
                 </span>
                 <span className="text-[10px] font-mono text-[#1CF59F]">
                   INSTANT SOL

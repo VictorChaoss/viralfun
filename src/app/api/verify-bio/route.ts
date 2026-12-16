@@ -98,7 +98,7 @@ export async function POST(req: Request) {
     const { url, key } = getSupabaseAdmin();
 
     if (body.action === "start") {
-      const code = `vfun-${Math.floor(100000 + Math.random() * 900000)}`;
+      const code = `vpay-${Math.floor(100000 + Math.random() * 900000)}`;
       const id = `ver-${Date.now().toString(36)}-${Math.random()
         .toString(36)
         .slice(2, 6)}`;

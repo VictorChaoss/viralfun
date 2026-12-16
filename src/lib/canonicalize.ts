@@ -184,7 +184,7 @@ export function canonicalizeViralUrl(input: string): CanonicalUrlInfo {
   }
 
   throw new Error(
-    "Unsupported domain. viral.fun currently supports X (Twitter), GitHub repos, TikTok, and Instagram links."
+    "Unsupported domain. viralpay currently supports X (Twitter), GitHub repos, TikTok, and Instagram links."
   );
 }
 
