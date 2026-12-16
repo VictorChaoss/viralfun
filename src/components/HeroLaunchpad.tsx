@@ -170,6 +170,8 @@ export function HeroLaunchpad({
             url: parsedInfo.canonicalUrl,
             name: tokenName,
             ticker: tokenTicker,
+            description: parsedInfo.description,
+            imageUrl: tokenImageUrl || undefined,
             payerPubkey,
             initialBuySol: parseFloat(initialBuySol) || 0,
           }),

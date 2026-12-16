@@ -23,13 +23,15 @@ export async function POST(req: Request) {
       url?: string;
       name?: string;
       ticker?: string;
+      description?: string;
+      imageUrl?: string;
       payerPubkey?: string;
       initialBuySol?: number;
     };
 
     if (!body.payerPubkey) {
       return NextResponse.json(
-        { error: "Connect a Solana wallet (Phantom / Solflare) to sign Devnet launches." },
+        { error: "Connect a Solana wallet (Phantom / Solflare) to sign launches." },
         { status: 400 }
       );
     }
@@ -46,13 +48,84 @@ export async function POST(req: Request) {
       );
     }
 
+    const finalName = body.name?.trim() || parsed.suggestedName;
+    const finalSymbol = (body.ticker?.trim() || parsed.suggestedTicker)
+      .toUpperCase()
+      .replace(/[^A-Z0-9]/g, "")
+      .slice(0, 10);
+    const finalDescription =
+      body.description?.trim() ||
+      `${finalName} — 1-of-1 canonical viral token for ${parsed.creatorDisplay} on viralpay.fun`;
+    const finalImageUrl = body.imageUrl?.trim() || undefined;
+
     const origin = new URL(req.url).origin;
-    const metadataUri = `${origin}/api/metadata/${parsed.urlHash}`;
+    let metadataUri = `${origin}/api/metadata/${parsed.urlHash}`;
+
+    // Upload immutable Metaplex JSON to Supabase Storage BEFORE the Solana tx is signed
+    // so Helius, Axiom, Photon, BullX, and Rick bot immediately index the real name, ticker, and image.
+    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
+    const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+    if (supabaseUrl && serviceKey) {
+      const imageType = finalImageUrl?.endsWith(".webp")
+        ? "image/webp"
+        : finalImageUrl?.endsWith(".gif")
+        ? "image/gif"
+        : finalImageUrl?.endsWith(".jpg") || finalImageUrl?.endsWith(".jpeg")
+        ? "image/jpeg"
+        : "image/png";
+
+      const metadataPayload: Record<string, unknown> = {
+        name: finalName,
+        symbol: finalSymbol,
+        description: finalDescription,
+        ...(finalImageUrl ? { image: finalImageUrl } : {}),
+        showName: true,
+        createdOn: "https://viralpay.fun",
+        external_url: parsed.canonicalUrl,
+        website: parsed.canonicalUrl,
+        ...(parsed.platform === "x" ? { twitter: parsed.canonicalUrl } : {}),
+        ...(finalImageUrl
+          ? {
+              properties: {
+                files: [{ uri: finalImageUrl, type: imageType }],
+                category: "image",
+              },
+            }
+          : {}),
+        attributes: [
+          { trait_type: "Launchpad", value: "viralpay" },
+          { trait_type: "Canonical URL", value: parsed.canonicalUrl },
+          { trait_type: "Platform", value: parsed.platform },
+          { trait_type: "Original Creator", value: parsed.creatorDisplay },
+          { trait_type: "URL Lock Hash", value: parsed.urlHash },
+        ],
+      };
+
+      const nonce = Math.random().toString(36).slice(2, 8);
+      const objectPath = `metadata/${parsed.urlHash}-${nonce}.json`;
+      const uploadRes = await fetch(
+        `${supabaseUrl}/storage/v1/object/token-images/${objectPath}`,
+        {
+          method: "POST",
+          headers: {
+            apikey: serviceKey,
+            Authorization: `Bearer ${serviceKey}`,
+            "Content-Type": "application/json",
+            "x-upsert": "true",
+          },
+          body: JSON.stringify(metadataPayload),
+        }
+      );
+
+      if (uploadRes.ok) {
+        metadataUri = `${supabaseUrl}/storage/v1/object/public/token-images/${objectPath}`;
+      }
+    }
 
     const built = await buildDevnetLaunchTransaction({
       payerPubkey: body.payerPubkey,
-      name: body.name?.trim() || parsed.suggestedName,
-      symbol: body.ticker?.trim() || parsed.suggestedTicker,
+      name: finalName,
+      symbol: finalSymbol,
       metadataUri,
       initialBuySol: body.initialBuySol ?? 0,
     });
